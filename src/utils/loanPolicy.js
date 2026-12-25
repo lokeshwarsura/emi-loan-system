@@ -205,7 +205,7 @@ export const evaluateInterestPolicy = ({
       shortRuleLabel: `Penal Case · Flat ${formatRate(PENAL_RATE)}`,
       reason: `Penal Case override active: a flat ${formatRate(
         PENAL_RATE
-      )} p.a. rate replaces the normal ${categoryLabel} schedule from Loan Start Date (${
+      )} p.a. rate replaces the normal ${categoryLabel} schedule from Loan Sanctioned Date (${
         loanStartKey ? formatDateReadable(loanStartKey) : "not set"
       }) to Till Date. It is not added on top of the normal rate.`,
       cutoffNote: null,

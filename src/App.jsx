@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import AmortizationCharts from "./components/AmortizationCharts";
 import FilterBar from "./components/FilterBar";
 import Header from "./components/Header";
-import InterestRateHistory from "./components/InterestRateHistory";
 import KpiStrip from "./components/KpiStrip";
 import LoanForm from "./components/LoanForm";
+import OutstandingHistory from "./components/OutstandingHistory";
 import ScheduleTable from "./components/ScheduleTable";
 import {
+  buildOutstandingHistory,
   buildSchedule,
   calculateEMI,
   exportScheduleCSV,
@@ -145,6 +146,12 @@ export default function App() {
   const [schedule, setSchedule] = useState(initialData.schedule);
   const [originalEMI, setOriginalEMI] = useState(initialData.emi);
 
+  // VIEW SWITCHER ("scheduler" | "outstanding") — preserves all state & edits
+  const [activeView, setActiveView] = useState("scheduler");
+
+  // MANUALLY MODIFIED PAYMENT STATUSES (persisted across view switches & regenerations)
+  const [manualStatuses, setManualStatuses] = useState({});
+
   // Category switch resets subcategory to its default cleanly
   const handleCategoryChange = (nextCategory) => {
     setLoanCategory(nextCategory);
@@ -157,7 +164,7 @@ export default function App() {
   const [selectedMonths, setSelectedMonths] = useState([""]);
   const [bulkEMI, setBulkEMI] = useState("");
 
-  // GENERATE EMI SCHEDULE
+  // GENERATE EMI SCHEDULE (defaults newly generated rows to Paid while preserving manual statuses)
   const generateSchedule = () => {
     const { emi, schedule: data } = buildSchedule(
       loanAmount,
@@ -169,8 +176,35 @@ export default function App() {
         resolveRate: draftPolicy.resolveRate,
       }
     );
+
+    const nextPolicy = evaluateInterestPolicy({
+      loanCategory,
+      loanSubcategory,
+      applicationDate,
+      loanStartDate,
+      caseType,
+      autoPeriodicRate,
+      fallbackRate: interestRate,
+    });
+
+    const hasManualOverrides = Object.keys(manualStatuses).length > 0;
+    let finalSchedule = data;
+    if (hasManualOverrides) {
+      const merged = data.map((row) => {
+        const ym = row.emiDate ? row.emiDate.slice(0, 7) : "";
+        if (ym && Object.prototype.hasOwnProperty.call(manualStatuses, ym)) {
+          return { ...row, status: manualStatuses[ym] };
+        }
+        return row;
+      });
+      finalSchedule = recalculateScheduleRows(merged, loanAmount, interestRate, {
+        autoPeriodicRate,
+        resolveRate: nextPolicy.resolveRate,
+      });
+    }
+
     setOriginalEMI(emi);
-    setSchedule(data);
+    setSchedule(finalSchedule);
     setActiveParams({
       loanAmount,
       interestRate,
@@ -201,6 +235,7 @@ export default function App() {
 
   // UPDATE EMI
   const updateEMI = (index, value) => {
+    const targetRow = schedule[index];
     const updated = schedule.map((row, idx) => {
       if (idx !== index) return row;
       const emiValue = Number(value);
@@ -213,14 +248,39 @@ export default function App() {
       return next;
     });
     recalculateSchedule(updated);
+    if (targetRow?.emiDate) {
+      const ym = targetRow.emiDate.slice(0, 7);
+      const emiValue = Number(value);
+      setManualStatuses((prev) => {
+        if (emiValue === 0) return { ...prev, [ym]: "Overdue" };
+        if (prev[ym] === "Overdue" || prev[ym] === "No Payment") {
+          return { ...prev, [ym]: "Paid" };
+        }
+        return prev;
+      });
+    }
   };
 
-  // STATUS CHANGE
+  // STATUS CHANGE (syncs across EMI Scheduler & Outstanding Statement and marks as manual)
   const handleStatusChange = (index, value) => {
+    const targetRow = schedule[index];
     const updated = schedule.map((row, idx) =>
       idx === index ? { ...row, status: value } : row
     );
     recalculateSchedule(updated);
+    if (targetRow?.emiDate) {
+      const ym = targetRow.emiDate.slice(0, 7);
+      setManualStatuses((prev) => ({ ...prev, [ym]: value }));
+    }
+  };
+
+  // RECORD STATUS DIRECTLY IN OUTSTANDING STATEMENT (updates shared schedule directly)
+  const handleRecordPayment = (ym, status) => {
+    const idx = schedule.findIndex(
+      (row) => row.emiDate && row.emiDate.slice(0, 7) === ym
+    );
+    if (idx === -1) return;
+    handleStatusChange(idx, status);
   };
 
   // CUSTOM MONTH FILTER CONTROLS
@@ -293,6 +353,20 @@ export default function App() {
     });
 
     recalculateSchedule(updated);
+    setManualStatuses((prev) => {
+      const next = { ...prev };
+      for (const row of schedule) {
+        if (filteredIds.has(row.id) && row.emiDate) {
+          const ym = row.emiDate.slice(0, 7);
+          if (revisedEMIValue === 0) {
+            next[ym] = "Overdue";
+          } else if (next[ym] === "Overdue" || next[ym] === "No Payment") {
+            next[ym] = "Paid";
+          }
+        }
+      }
+      return next;
+    });
     setBulkEMI("");
   };
 
@@ -306,6 +380,19 @@ export default function App() {
     filteredSchedule.length > 0
       ? filteredSchedule[filteredSchedule.length - 1].totalOS
       : 0;
+
+  // MONTH-WISE OUTSTANDING HISTORY (starts strictly from EMI Start Date; shares schedule state)
+  const outstandingHistory = useMemo(
+    () =>
+      buildOutstandingHistory(schedule, {
+        startMonth: activeParams.startMonth,
+        loanAmount: activeParams.loanAmount,
+        fallbackRate: activeParams.interestRate,
+        resolveRate: activePolicy.resolveRate,
+        autoPeriodicRate: activeParams.autoPeriodicRate,
+      }),
+    [schedule, activeParams, activePolicy]
+  );
 
   // ACTIVE PERIODIC RATE SUMMARY (display-only)
   const rateSummary = useMemo(() => {
@@ -361,19 +448,34 @@ export default function App() {
     loanStartDate !== activeParams.loanStartDate ||
     caseType !== activeParams.caseType;
 
-  // EXPORTS
+  // EXPORTS (export active view's underlying dataset cleanly)
   const handlePrint = () => window.print();
-  const handleExportCSV = () => exportScheduleCSV(filteredSchedule);
-  const handleExportPDF = () =>
+  const handleExportCSV = () => {
+    if (activeView === "outstanding") {
+      exportScheduleCSV(outstandingHistory.rows, "outstanding_statement.csv");
+    } else {
+      exportScheduleCSV(filteredSchedule, "loan_schedule.csv");
+    }
+  };
+  const handleExportPDF = () => {
+    const exportRows =
+      activeView === "outstanding" ? outstandingHistory.rows : filteredSchedule;
+    const exportOverdue =
+      activeView === "outstanding"
+        ? outstandingHistory.rows.reduce((s, r) => s + (Number(r.interestDue) || 0), 0)
+        : totalOverdue;
+    const exportLastBalance =
+      exportRows.length > 0 ? exportRows[exportRows.length - 1].totalOS : 0;
+
     exportSchedulePDF({
-      filteredSchedule,
+      filteredSchedule: exportRows,
       loanAmount,
       interestRate,
       tenure,
       startMonth,
       originalEMI,
-      totalOverdue,
-      lastBalance,
+      totalOverdue: exportOverdue,
+      lastBalance: exportLastBalance,
       autoPeriodicRate: activeParams.autoPeriodicRate,
       rateSummaryLabel: rateSummary.label,
       classificationLabel: activePolicy.classificationLabel,
@@ -382,6 +484,7 @@ export default function App() {
       loanStartDate: activeParams.loanStartDate,
       policyBadgeLabel: activePolicy.badgeLabel,
     });
+  };
 
   return (
     <div className="relative z-10 min-h-screen flex flex-col">
@@ -396,7 +499,7 @@ export default function App() {
         onExportPDF={handleExportPDF}
       />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <KpiStrip
           loanAmount={loanAmount}
           interestRate={interestRate}
@@ -415,8 +518,8 @@ export default function App() {
           filteredCount={filteredSchedule.length}
         />
 
-        {/* Asymmetric Origination & Analytics Grid */}
-        <div className="print-hidden grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 mb-6 items-stretch">
+        {/* Balanced Origination & Analytics Grid (flush equal-height columns) */}
+        <div className="print-hidden grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 lg:items-stretch">
           <div className="lg:col-span-4">
             <LoanForm
               loanAmount={loanAmount}
@@ -444,7 +547,7 @@ export default function App() {
               previewEMI={previewEMI}
             />
           </div>
-          <div className="lg:col-span-8">
+          <div className="lg:col-span-8 flex flex-col h-full">
             <AmortizationCharts
               filteredSchedule={filteredSchedule}
               totalOverdue={totalOverdue}
@@ -452,45 +555,109 @@ export default function App() {
           </div>
         </div>
 
-        <InterestRateHistory
-          schedule={schedule}
-          policy={activePolicy}
-        />
+        {/* User-Selectable Table View Switcher (Full-Width 50/50 Flex Control) */}
+        <div className="print-hidden mb-6 w-full flex flex-col items-center justify-center gap-2">
+          <div
+            role="tablist"
+            aria-label="Statement view selector"
+            className="flex flex-col sm:flex-row w-full justify-center items-stretch sm:h-[56px] rounded-[12px] bg-surface border border-[#E1EDF7] dark:border-line shadow-ledger p-1 gap-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "scheduler"}
+              onClick={() => setActiveView("scheduler")}
+              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-all ${
+                activeView === "scheduler"
+                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue/80 shadow-sm"
+                  : "text-ink-muted font-medium border border-transparent hover:text-ink hover:bg-light-blue/70"
+              }`}
+            >
+              <span>EMI Scheduler</span>
+              <span
+                className={`num text-xs font-medium px-2 py-0.5 rounded-full ${
+                  activeView === "scheduler"
+                    ? "bg-surface text-ink border border-line"
+                    : "bg-surface-alt text-ink-muted"
+                }`}
+              >
+                {filteredSchedule.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "outstanding"}
+              onClick={() => setActiveView("outstanding")}
+              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-all ${
+                activeView === "outstanding"
+                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue/80 shadow-sm"
+                  : "text-ink-muted font-medium border border-transparent hover:text-ink hover:bg-light-blue/70"
+              }`}
+            >
+              <span>Outstanding Statement</span>
+              <span
+                className={`num text-xs font-medium px-2 py-0.5 rounded-full ${
+                  activeView === "outstanding"
+                    ? "bg-surface text-ink border border-line"
+                    : "bg-surface-alt text-ink-muted"
+                }`}
+              >
+                {outstandingHistory.rows.length}
+              </span>
+            </button>
+          </div>
 
-        <FilterBar
-          schedule={schedule}
-          filteredSchedule={filteredSchedule}
-          fromMonth={fromMonth}
-          setFromMonth={setFromMonth}
-          toMonth={toMonth}
-          setToMonth={setToMonth}
-          selectedMonths={selectedMonths}
-          onAddMonthBox={addMonthBox}
-          onUpdateSelectedMonth={updateSelectedMonth}
-          onRemoveMonthBox={removeMonthBox}
-          onToggleMonthChip={toggleMonthChip}
-          onResetFilters={resetAllFilters}
-          bulkEMI={bulkEMI}
-          setBulkEMI={setBulkEMI}
-          onApplyBulkEMI={applyBulkEMI}
-        />
+          <span className="text-xs text-ink-muted text-center">
+            Switching views preserves all edited EMIs, filters, and payment statuses.
+          </span>
+        </div>
 
-        <ScheduleTable
-          schedule={schedule}
-          filteredSchedule={filteredSchedule}
-          originalEMI={originalEMI}
-          totalOverdue={totalOverdue}
-          lastBalance={lastBalance}
-          policy={activePolicy}
-          onUpdateEMI={updateEMI}
-          onStatusChange={handleStatusChange}
-          onResetFilters={resetAllFilters}
-          onGenerate={generateSchedule}
-        />
+        {activeView === "scheduler" ? (
+          <>
+            <FilterBar
+              schedule={schedule}
+              filteredSchedule={filteredSchedule}
+              fromMonth={fromMonth}
+              setFromMonth={setFromMonth}
+              toMonth={toMonth}
+              setToMonth={setToMonth}
+              selectedMonths={selectedMonths}
+              onAddMonthBox={addMonthBox}
+              onUpdateSelectedMonth={updateSelectedMonth}
+              onRemoveMonthBox={removeMonthBox}
+              onToggleMonthChip={toggleMonthChip}
+              onResetFilters={resetAllFilters}
+              bulkEMI={bulkEMI}
+              setBulkEMI={setBulkEMI}
+              onApplyBulkEMI={applyBulkEMI}
+            />
+
+            <ScheduleTable
+              schedule={schedule}
+              filteredSchedule={filteredSchedule}
+              originalEMI={originalEMI}
+              totalOverdue={totalOverdue}
+              lastBalance={lastBalance}
+              policy={activePolicy}
+              manualStatuses={manualStatuses}
+              onUpdateEMI={updateEMI}
+              onStatusChange={handleStatusChange}
+              onResetFilters={resetAllFilters}
+              onGenerate={generateSchedule}
+            />
+          </>
+        ) : (
+          <OutstandingHistory
+            history={outstandingHistory}
+            manualStatuses={manualStatuses}
+            onRecordPayment={handleRecordPayment}
+          />
+        )}
       </main>
 
-      <footer className="print-hidden mt-8 border-t border-line bg-surface/60">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ink-muted">
+      <footer className="print-hidden mt-8 glass-header">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
           <span>Meridian Ledger · Precision Reducing-Balance EMI Servicing</span>
           <span className="num">Currency: INR (₹) · Monthly Compounding</span>
         </div>

@@ -23,15 +23,15 @@ export default function InterestRateHistory({ schedule, policy }) {
   const gridColsClass =
     policy.schedule.length === 2
       ? "sm:grid-cols-2"
-      : "sm:grid-cols-2 lg:grid-cols-4";
+      : "sm:grid-cols-2 xl:grid-cols-4";
 
   const badgeToneClass = policy.isPenal
-    ? "border-crimson/30 bg-crimson-soft text-crimson"
+    ? "border-crimson-line bg-crimson-soft text-crimson"
     : policy.isFixedByPolicy
-    ? "border-brass/30 bg-brass-soft text-brass"
+    ? "border-sky-primary bg-light-blue text-ink"
     : policy.mode === "periodic"
-    ? "border-accent/25 bg-accent-soft text-accent"
-    : "border-line bg-surface-alt text-ink-muted";
+    ? "border-sky-primary/70 bg-light-blue text-ink"
+    : "border-line bg-soft-blue text-ink-muted";
 
   const dotToneClass = policy.isPenal
     ? "bg-crimson"
@@ -42,24 +42,24 @@ export default function InterestRateHistory({ schedule, policy }) {
     : "bg-ink-muted";
 
   return (
-    <section className="animate-fade-up stagger-3 print-panel rounded-xl border border-line bg-surface shadow-ledger overflow-hidden mb-6">
+    <section className="animate-fade-up stagger-3 print-panel glass-card rounded-xl overflow-hidden">
       {/* Header */}
-      <div className="px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface-alt/35">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface-alt/60">
+        <div className="flex items-center gap-3 flex-wrap">
           <span
-            className={`inline-flex items-center justify-center w-7 h-7 rounded-md border ${
+            className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border ${
               policy.isPenal
-                ? "bg-crimson-soft border-crimson/25 text-crimson"
-                : "bg-brass-soft border-brass/25 text-brass"
+                ? "bg-crimson-soft border-crimson-line text-crimson"
+                : "bg-soft-blue border-powder-blue/70 text-ink"
             }`}
           >
             <CalendarIcon className="w-3.5 h-3.5" />
           </span>
           <div>
-            <h2 className="text-sm font-semibold text-ink tracking-tight leading-tight">
+            <h2 className="text-sm font-semibold text-ink leading-tight">
               {policy.scheduleTitle}
             </h2>
-            <p className="text-[11px] text-ink-muted">
+            <p className="text-xs text-ink-muted">
               {policy.classificationLabel} · Fed into existing EMI calculation engine
             </p>
           </div>
@@ -133,42 +133,44 @@ export default function InterestRateHistory({ schedule, policy }) {
           return (
             <div
               key={period.id}
-              className={`relative px-5 py-4 flex flex-col justify-between gap-2.5 transition-colors ${
+              className={`relative px-4 py-3.5 flex flex-col justify-between gap-2.5 transition-colors ${
                 isApplied
-                  ? "bg-accent-soft/25"
+                  ? "bg-soft-blue/75"
                   : policy.isPenal
-                  ? "bg-surface opacity-70"
-                  : "bg-surface hover:bg-surface-alt/30"
+                  ? "bg-surface/40 opacity-75"
+                  : "bg-surface/45 hover:bg-soft-blue/45"
               }`}
             >
               {isApplied && (
                 <span
-                  className="absolute top-0 left-0 right-0 h-[2px] bg-accent"
+                  className="absolute top-0 left-0 right-0 h-[2px] bg-sky-primary"
                   aria-hidden="true"
                 />
               )}
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="num text-[11px] font-medium text-ink-muted">
-                  {period.fromLabel} — {period.toLabel}
+              <div className="flex items-center justify-between gap-1.5 min-h-[18px]">
+                <span className="num text-[10.5px] font-medium text-ink-muted whitespace-nowrap">
+                  {period.fromLabel} – {period.toLabel}
                 </span>
-                {isCurrent && (
-                  <span className="text-[9px] font-semibold uppercase tracking-[0.1em] px-1.5 py-0.5 rounded bg-brass-soft text-brass border border-brass/25">
-                    Current
-                  </span>
-                )}
               </div>
 
               <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`num text-2xl font-semibold leading-none ${
+                      isApplied ? "text-accent" : "text-ink"
+                    }`}
+                  >
+                    {formatRate(period.rate)}
+                  </span>
+                  {isCurrent && (
+                    <span className="text-[8.5px] font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded bg-light-blue text-ink-secondary border border-sky-primary/70 shrink-0 leading-none">
+                      Current
+                    </span>
+                  )}
+                </div>
                 <span
-                  className={`num text-2xl font-semibold tracking-tight ${
-                    isApplied ? "text-accent" : "text-ink"
-                  }`}
-                >
-                  {formatRate(period.rate)}
-                </span>
-                <span
-                  className={`num text-[11px] font-medium ${
+                  className={`num text-[10.5px] font-medium whitespace-nowrap ${
                     isApplied
                       ? "text-accent"
                       : policy.isPenal

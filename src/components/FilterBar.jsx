@@ -39,14 +39,14 @@ export default function FilterBar({
   };
 
   return (
-    <section className="print-hidden animate-fade-up stagger-3 rounded-xl border border-line bg-surface shadow-ledger overflow-hidden mb-6">
+    <section className="print-hidden animate-fade-up stagger-3 glass-card rounded-xl overflow-hidden mb-6">
       {/* Toolbar Header */}
-      <div className="px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface-alt/35">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-surface border border-line text-ink-secondary">
+      <div className="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-surface-alt/60">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-surface border border-line text-ink-secondary">
             <FilterIcon className="w-3.5 h-3.5" />
           </span>
-          <h2 className="text-sm font-semibold text-ink tracking-tight">
+          <h2 className="text-sm font-semibold text-ink">
             Filters &amp; Bulk Revision
           </h2>
           <span className="num inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border border-line bg-surface text-ink-secondary">
@@ -64,7 +64,7 @@ export default function FilterBar({
             type="button"
             onClick={onResetFilters}
             disabled={!isFiltered && !fromMonth && !toMonth}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line bg-surface text-xs font-medium text-ink-secondary hover:text-ink hover:border-line-strong transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-line bg-soft-blue text-xs font-medium text-ink-secondary hover:text-ink hover:bg-light-blue transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <RotateCcwIcon className="w-3.5 h-3.5" />
             Reset Filter
@@ -73,7 +73,7 @@ export default function FilterBar({
             <button
               type="button"
               onClick={onResetFilters}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-[#FFFEFB] text-xs font-semibold hover:bg-accent-hover transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-sky-primary text-ink text-xs font-semibold hover:bg-sky-hover transition-colors"
             >
               Back To Full Schedule
             </button>
@@ -82,7 +82,7 @@ export default function FilterBar({
       </div>
 
       {/* Filters Grid */}
-      <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6">
+      <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Start-to-End Range Filter */}
         <div className="lg:col-span-5">
           <div className="flex items-center justify-between mb-2">
@@ -208,8 +208,8 @@ export default function FilterBar({
                     onClick={() => onToggleMonthChip(row.month)}
                     className={`num px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
                       selected
-                        ? "border-accent bg-accent text-[#FFFEFB]"
-                        : "border-line bg-surface-alt/40 text-ink-secondary hover:border-line-strong hover:text-ink"
+                        ? "border-sky-primary bg-sky-primary text-ink"
+                        : "border-line bg-soft-blue text-ink-secondary hover:bg-light-blue hover:text-ink"
                     }`}
                   >
                     {row.month}
@@ -263,7 +263,7 @@ export default function FilterBar({
             <button
               type="submit"
               disabled={filteredSchedule.length === 0 || !bulkEMI}
-              className="px-4 py-2 rounded-lg bg-accent hover:bg-accent-hover text-[#FFFEFB] text-xs font-semibold whitespace-nowrap shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-2 rounded-lg bg-sky-primary hover:bg-sky-hover text-ink text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Apply to {filteredSchedule.length} {filteredSchedule.length === 1 ? "Month" : "Months"}
             </button>

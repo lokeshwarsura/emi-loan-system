@@ -3,48 +3,85 @@
 @tailwind utilities;
 
 :root {
-  /* Paper Ledger — Swiss Private Banking Light Theme */
-  --color-canvas: 245 242 236;          /* #F5F2EC warm alabaster */
-  --color-surface: 255 254 251;         /* #FFFEFB crisp archival paper */
-  --color-surface-alt: 240 236 228;     /* #F0ECE4 tinted ledger band */
-  --color-surface-elevated: 255 255 255;
-  --color-ink: 18 24 32;                /* #121820 obsidian ink */
-  --color-ink-secondary: 62 71 84;      /* #3E4754 slate graphite */
-  --color-ink-muted: 108 116 128;       /* #6C7480 muted stone */
-  --color-line: 221 216 206;            /* #DDD8CE hairline rule */
-  --color-line-strong: 188 181 168;     /* #BCB5A8 emphasized rule */
-  --color-accent: 14 77 69;             /* #0E4D45 banker's forest */
-  --color-accent-hover: 10 60 54;       /* #0A3C36 deep pine */
-  --color-accent-soft: 227 240 236;     /* #E3F0EC pale celadon */
-  --color-brass: 168 113 38;            /* #A87126 burnished brass */
-  --color-brass-soft: 250 241 224;      /* #FAF1E0 warm vellum */
-  --color-crimson: 164 38 57;           /* #A42639 oxblood arrears */
-  --color-crimson-soft: 251 236 238;    /* #FBECEE blush tint */
+  /* Premium Soft-Blue Private Banking Palette (~85% white/neutral, ~15% soft blue) */
+  --color-canvas: 248 250 252;          /* #F8FAFC Main background */
+  --color-surface: 255 255 255;         /* #FFFFFF White surfaces */
+  --color-soft-blue: 220 235 250;       /* #DCEBFA Soft blue */
+  --color-light-blue: 238 245 252;      /* #EEF5FC Subtle hover/band tint */
+  --color-powder-blue: 184 211 238;     /* #B8D3EE Powder blue */
+  --color-sky-primary: 184 211 238;     /* #B8D3EE Primary interactive accent */
+  --color-sky-hover: 164 198 232;       /* #A4C6E8 Hover powder blue */
+  --color-sky-secondary: 220 235 250;   /* #DCEBFA Soft blue accent border */
+  --color-deep-blue: 111 152 189;       /* #6F98BD Primary accent */
+  --color-accent: 111 152 189;          /* #6F98BD Primary accent */
+  --color-accent-hover: 88 128 165;     /* #5880A5 Deeper accent hover */
+  --color-accent-soft: 220 235 250;     /* #DCEBFA Soft blue wash */
+  --color-surface-alt: 243 247 251;     /* #F3F7FB Quiet neutral-blue header band */
+  --color-surface-elevated: 255 255 255;/* #FFFFFF Popovers / tooltips */
+  --color-ink: 37 54 74;                /* #25364A Dark slate primary text */
+  --color-ink-secondary: 74 93 114;     /* #4A5D72 Readable secondary UI ink */
+  --color-ink-muted: 113 128 150;       /* #718096 Secondary text / labels */
+  --color-line: 231 237 243;            /* #E7EDF3 Border & chart gridlines */
+  --color-line-strong: 205 218 230;     /* #CDDAE6 Emphasized border */
+  --color-brass: 111 152 189;           /* #6F98BD Interest / ROI accent */
+  --color-brass-soft: 238 245 252;      /* #EEF5FC */
+
+  /* Intuitive Status Palette */
+  --color-paid: 30 107 69;              /* #1E6B45 Soft green text */
+  --color-paid-soft: 236 247 241;       /* #ECF7F1 Soft green wash */
+  --color-paid-line: 198 230 212;       /* #C6E6D4 Soft green border */
+  --color-amber: 154 99 18;             /* #9A6312 Soft amber text */
+  --color-amber-soft: 254 247 232;      /* #FEF7E8 Soft amber wash */
+  --color-amber-line: 245 224 180;      /* #F5E0B4 Soft amber border */
+  --color-crimson: 163 50 56;           /* #A33238 Soft red text */
+  --color-crimson-soft: 253 240 240;    /* #FDF0F0 Soft red wash */
+  --color-crimson-line: 244 208 210;    /* #F4D0D2 Soft red border */
+  --color-neutral-status: 96 112 128;   /* #607080 No Payment text */
+  --color-neutral-status-soft: 242 245 248; /* #F2F5F8 No Payment wash */
+  --color-neutral-status-line: 221 228 235; /* #DDE4EB No Payment border */
 }
 
 .dark {
-  /* Obsidian Desk — Dark Precision Financial Theme */
-  --color-canvas: 12 16 21;             /* #0C1015 deep slate night */
-  --color-surface: 18 24 31;            /* #12181F carbon ledger */
-  --color-surface-alt: 24 31 40;        /* #181F28 elevated band */
-  --color-surface-elevated: 29 38 48;
-  --color-ink: 237 234 227;             /* #EDEAE3 warm ivory text */
-  --color-ink-secondary: 180 187 196;   /* #B4BBC4 crisp silver */
-  --color-ink-muted: 123 133 145;       /* #7B8591 cool ash */
-  --color-line: 40 49 60;               /* #28313C subtle steel rule */
-  --color-line-strong: 62 74 89;        /* #3E4A59 firm rule */
-  --color-accent: 49 163 144;           /* #31A390 luminous emerald */
-  --color-accent-hover: 69 186 166;
-  --color-accent-soft: 20 50 47;        /* #14322F deep spruce wash */
-  --color-brass: 222 166 84;            /* #DEA654 brushed gold */
-  --color-brass-soft: 52 40 20;         /* #342814 amber wash */
-  --color-crimson: 232 98 116;          /* #E86274 bright rosewood */
-  --color-crimson-soft: 58 24 30;       /* #3A181E oxblood wash */
+  /* Quiet Private-Banking Dark Companion */
+  --color-canvas: 17 24 34;
+  --color-surface: 23 33 46;
+  --color-soft-blue: 35 52 72;
+  --color-light-blue: 29 43 60;
+  --color-powder-blue: 145 182 218;
+  --color-sky-primary: 145 182 218;
+  --color-sky-hover: 166 198 228;
+  --color-sky-secondary: 54 78 104;
+  --color-deep-blue: 132 170 206;
+  --color-accent: 132 170 206;
+  --color-accent-hover: 158 190 222;
+  --color-accent-soft: 35 52 72;
+  --color-surface-alt: 28 40 55;
+  --color-surface-elevated: 31 44 61;
+  --color-ink: 235 241 247;
+  --color-ink-secondary: 187 202 217;
+  --color-ink-muted: 138 155 174;
+  --color-line: 43 59 78;
+  --color-line-strong: 61 81 105;
+  --color-brass: 132 170 206;
+  --color-brass-soft: 29 43 60;
+
+  --color-paid: 134 214 171;
+  --color-paid-soft: 24 49 38;
+  --color-paid-line: 42 84 65;
+  --color-amber: 242 200 116;
+  --color-amber-soft: 54 42 22;
+  --color-amber-line: 92 71 33;
+  --color-crimson: 241 153 157;
+  --color-crimson-soft: 56 30 34;
+  --color-crimson-line: 94 49 55;
+  --color-neutral-status: 179 191 203;
+  --color-neutral-status-soft: 34 45 58;
+  --color-neutral-status-line: 54 69 86;
 }
 
 @layer base {
   html {
-    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background-color: rgb(var(--color-canvas));
     color: rgb(var(--color-ink));
     -webkit-font-smoothing: antialiased;
@@ -57,33 +94,82 @@
     min-height: 100vh;
     background-color: rgb(var(--color-canvas));
     background-image:
-      linear-gradient(to right, rgb(var(--color-line) / 0.28) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(var(--color-line) / 0.22) 1px, transparent 1px);
-    background-size: 64px 64px;
-    background-position: -1px -1px;
-    transition: background-color 220ms ease, color 220ms ease;
+      radial-gradient(ellipse 55% 42% at 6% 4%, rgba(220, 235, 250, 0.72), transparent 62%),
+      radial-gradient(ellipse 48% 38% at 94% 12%, rgba(184, 211, 238, 0.28), transparent 60%),
+      radial-gradient(ellipse 50% 42% at 50% 96%, rgba(220, 235, 250, 0.48), transparent 65%);
+    background-attachment: fixed;
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
-  /* Subtle top edge paper wash so grid fades organically */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(
-      ellipse 90% 45% at 50% 0%,
-      rgb(var(--color-accent) / 0.055),
-      transparent 70%
-    );
-    z-index: 0;
+  .dark body {
+    background-image:
+      radial-gradient(ellipse 55% 42% at 8% 6%, rgba(111, 152, 189, 0.16), transparent 62%),
+      radial-gradient(ellipse 48% 38% at 92% 16%, rgba(184, 211, 238, 0.1), transparent 60%);
   }
 
+  /* Selective Glassmorphism (Header, Navigation, Summary Cards, Floating Elements) */
+  .glass-card {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 8px 30px rgba(60, 90, 120, 0.06), 0 0 0 1px rgba(231, 237, 243, 0.85);
+  }
+
+  .dark .glass-card {
+    background: rgba(23, 33, 46, 0.72);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(184, 211, 238, 0.14);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  }
+
+  .glass-header {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(231, 237, 243, 0.92);
+    box-shadow: 0 4px 20px rgba(60, 90, 120, 0.04);
+  }
+
+  .dark .glass-header {
+    background: rgba(17, 24, 34, 0.76);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(184, 211, 238, 0.14);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  }
+
+  .glass-float {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(231, 237, 243, 0.95);
+    box-shadow: 0 12px 32px rgba(60, 90, 120, 0.12);
+  }
+
+  .dark .glass-float {
+    background: rgba(31, 44, 61, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(184, 211, 238, 0.2);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  }
+
+  /* Crisp Solid White Card for Data-Heavy Ledgers & Charts */
+  .solid-card {
+    background: rgb(var(--color-surface));
+    border: 1px solid rgb(var(--color-line));
+    box-shadow: 0 4px 20px rgba(60, 90, 120, 0.045);
+  }
+
+  /* Tabular numerals for crisp financial alignment in Inter */
   .num {
-    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-    font-variant-numeric: tabular-nums;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums lining-nums;
   }
 
-  /* Remove native spinners from numeric inputs for crisp ledger alignment */
+  /* Remove native spinners from numeric inputs for crisp alignment */
   input[type="number"].no-spinner::-webkit-outer-spin-button,
   input[type="number"].no-spinner::-webkit-inner-spin-button {
     -webkit-appearance: none;
@@ -92,29 +178,33 @@
   input[type="number"].no-spinner {
     -moz-appearance: textfield;
   }
+
+  input::placeholder {
+    color: rgb(var(--color-ink-muted) / 0.72);
+  }
 }
 
-/* Custom sleek scrollbars */
+/* Clean scrollbars */
 .ledger-scroll::-webkit-scrollbar {
   height: 8px;
   width: 8px;
 }
 .ledger-scroll::-webkit-scrollbar-track {
-  background: rgb(var(--color-surface-alt) / 0.7);
+  background: rgb(var(--color-surface-alt));
 }
 .ledger-scroll::-webkit-scrollbar-thumb {
   background: rgb(var(--color-line-strong));
-  border-radius: 9999px;
+  border-radius: 6px;
 }
 .ledger-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--color-ink-muted));
+  background: rgb(var(--color-accent));
 }
 
-/* Crisp subtle motion choreography */
+/* Subtle motion choreography */
 @keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -123,13 +213,13 @@
 }
 
 .animate-fade-up {
-  animation: fadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeUp 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.stagger-1 { animation-delay: 50ms; }
-.stagger-2 { animation-delay: 110ms; }
-.stagger-3 { animation-delay: 170ms; }
-.stagger-4 { animation-delay: 230ms; }
+.stagger-1 { animation-delay: 30ms; }
+.stagger-2 { animation-delay: 60ms; }
+.stagger-3 { animation-delay: 90ms; }
+.stagger-4 { animation-delay: 120ms; }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up {
@@ -141,18 +231,18 @@
 @keyframes pulseRing {
   0% {
     transform: scale(0.95);
-    opacity: 0.75;
+    opacity: 0.7;
   }
   70%, 100% {
-    transform: scale(2.1);
+    transform: scale(2.0);
     opacity: 0;
   }
 }
 .pulse-ring {
-  animation: pulseRing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation: pulseRing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
-/* Institutional Print Statement Layout */
+/* Print Statement Layout */
 @media print {
   @page {
     size: landscape;
@@ -165,22 +255,24 @@
   .dark body {
     background: #ffffff !important;
     background-image: none !important;
-    color: #111827 !important;
+    color: #25364a !important;
     --color-canvas: 255 255 255;
     --color-surface: 255 255 255;
-    --color-surface-alt: 245 245 245;
-    --color-ink: 17 24 39;
-    --color-ink-secondary: 55 65 81;
-    --color-ink-muted: 107 114 128;
-    --color-line: 209 213 219;
-    --color-line-strong: 156 163 175;
-    --color-accent: 14 77 69;
-    --color-brass: 146 64 14;
-    --color-crimson: 153 27 27;
-  }
-
-  body::before {
-    display: none !important;
+    --color-soft-blue: 220 235 250;
+    --color-light-blue: 238 245 252;
+    --color-surface-alt: 243 247 251;
+    --color-ink: 37 54 74;
+    --color-ink-secondary: 74 93 114;
+    --color-ink-muted: 113 128 150;
+    --color-line: 231 237 243;
+    --color-line-strong: 205 218 230;
+    --color-sky-primary: 184 211 238;
+    --color-deep-blue: 111 152 189;
+    --color-accent: 111 152 189;
+    --color-paid: 30 107 69;
+    --color-amber: 154 99 18;
+    --color-crimson: 163 50 56;
+    --color-neutral-status: 96 112 128;
   }
 
   .print-hidden {
@@ -191,24 +283,29 @@
     display: block !important;
   }
 
-  .print-panel {
-    border: 1px solid #d1d5db !important;
-    box-shadow: none !important;
+  .print-panel,
+  .glass-card,
+  .glass-header,
+  .glass-float,
+  .solid-card {
     background: #ffffff !important;
-    break-inside: avoid;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid #e7edf3 !important;
+    box-shadow: none !important;
   }
 
   .print-table-wrap {
     overflow: visible !important;
-    border: 1px solid #d1d5db !important;
+    border: 1px solid #e7edf3 !important;
     box-shadow: none !important;
   }
 
   .print-table thead th {
     position: static !important;
-    background: #f3f4f6 !important;
-    color: #111827 !important;
-    border-bottom: 1.5px solid #111827 !important;
+    background: #f3f7fb !important;
+    color: #25364a !important;
+    border-bottom: 1.5px solid #b8d3ee !important;
   }
 
   .print-table tr {

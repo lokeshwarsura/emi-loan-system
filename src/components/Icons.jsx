@@ -6,22 +6,31 @@ export const BrandMark = ({ className = "w-7 h-7" }) => (
     className={className}
     aria-hidden="true"
   >
-    <rect width="32" height="32" rx="7" className="fill-accent" />
+    <rect width="32" height="32" rx="7" fill="rgb(var(--color-light-blue))" />
+    <rect
+      x="0.75"
+      y="0.75"
+      width="30.5"
+      height="30.5"
+      rx="6.25"
+      stroke="rgb(var(--color-sky-primary))"
+      strokeWidth="1.2"
+    />
     <path
       d="M7 22L12.5 16.5L17 19.5L25 10.5"
-      stroke="#FFFEFB"
+      stroke="rgb(var(--color-ink))"
       strokeWidth="2.1"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <circle cx="25" cy="10.5" r="2.2" className="fill-brass" />
+    <circle cx="25" cy="10.5" r="2.2" fill="rgb(var(--color-deep-blue))" />
     <line
       x1="7"
       y1="25"
       x2="25"
       y2="25"
-      stroke="#FFFEFB"
-      strokeOpacity="0.38"
+      stroke="rgb(var(--color-deep-blue))"
+      strokeOpacity="0.4"
       strokeWidth="1.2"
       strokeLinecap="round"
     />

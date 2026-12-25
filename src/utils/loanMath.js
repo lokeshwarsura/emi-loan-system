@@ -121,8 +121,8 @@ export const buildSchedule = (
     typeof resolveRate === "function"
       ? Number(resolveRate(dateKey, fallback))
       : autoPeriodicRate
-      ? getApplicableRate(dateKey, fallback)
-      : Number(fallback);
+        ? getApplicableRate(dateKey, fallback)
+        : Number(fallback);
 
   let balance = Number(loanAmount);
 
@@ -188,6 +188,220 @@ export const buildSchedule = (
   return { emi: initialEMI, schedule: data };
 };
 
+// MONTH-WISE OUTSTANDING HISTORY (reuses existing schedule; never duplicates)
+const toYearMonth = (year, monthZeroIndexed) =>
+  `${year}-${String(monthZeroIndexed + 1).padStart(2, "0")}`;
+
+const formatFullMonthYear = (year, monthZeroIndexed) =>
+  new Date(year, monthZeroIndexed, 1).toLocaleString("en-IN", {
+    month: "long",
+    year: "numeric",
+  });
+
+const formatShortMonthYear = (year, monthZeroIndexed) =>
+  new Date(year, monthZeroIndexed, 1).toLocaleString("en-IN", {
+    month: "short",
+    year: "2-digit",
+  });
+
+export const buildOutstandingHistory = (
+  schedule,
+  {
+    startMonth,
+    loanAmount,
+    fallbackRate,
+    resolveRate = null,
+    autoPeriodicRate = false,
+    recordedPayments = undefined,
+    referenceDate = new Date(),
+  } = {}
+) => {
+  const currentYear = referenceDate.getFullYear();
+  const currentMonth = referenceDate.getMonth();
+  const currentYM = toYearMonth(currentYear, currentMonth);
+  const currentLabel = formatFullMonthYear(currentYear, currentMonth);
+
+  // Modification 1: Month-wise Outstanding History starts strictly from EMI Start Date
+  const effectiveStartInput = startMonth;
+  if (!effectiveStartInput) {
+    return {
+      rows: [],
+      startYM: null,
+      currentYM,
+      startLabel: null,
+      currentLabel,
+      currentMonthRow: null,
+      isFutureLoan: false,
+    };
+  }
+
+  const startDate = parseLocalDate(effectiveStartInput);
+  if (Number.isNaN(startDate.getTime())) {
+    return {
+      rows: [],
+      startYM: null,
+      currentYM,
+      startLabel: null,
+      currentLabel,
+      currentMonthRow: null,
+      isFutureLoan: false,
+    };
+  }
+
+  const startYear = startDate.getFullYear();
+  const startMonthIdx = startDate.getMonth();
+  const startYM = toYearMonth(startYear, startMonthIdx);
+  const startLabel = formatFullMonthYear(startYear, startMonthIdx);
+
+  if (startYM > currentYM) {
+    return {
+      rows: [],
+      startYM,
+      currentYM,
+      startLabel,
+      currentLabel,
+      currentMonthRow: null,
+      isFutureLoan: true,
+    };
+  }
+
+  // When recordedPayments is supplied, evaluate actual balances using the
+  // existing recalculateScheduleRows engine without assuming scheduled EMIs are paid.
+  const hasExplicitRecords = recordedPayments !== undefined && recordedPayments !== null;
+  const effectiveSchedule = hasExplicitRecords
+    ? recalculateScheduleRows(
+      schedule.map((row) => {
+        const ym = row.emiDate && row.emiDate.length >= 7 ? row.emiDate.slice(0, 7) : "";
+        const recorded =
+          ym && Object.prototype.hasOwnProperty.call(recordedPayments, ym)
+            ? recordedPayments[ym]
+            : null;
+        return {
+          ...row,
+          status: recorded === "Paid" ? "Paid" : recorded || "Unpaid",
+        };
+      }),
+      loanAmount,
+      fallbackRate,
+      { autoPeriodicRate, resolveRate }
+    )
+    : schedule;
+
+  // Index schedule rows by YYYY-MM (reuses generated schedule directly)
+  const scheduleByYM = new Map();
+  for (const row of effectiveSchedule) {
+    if (row.emiDate && row.emiDate.length >= 7) {
+      scheduleByYM.set(row.emiDate.slice(0, 7), row);
+    }
+  }
+
+  const getRate = (dateKey, fallback) =>
+    typeof resolveRate === "function"
+      ? Number(resolveRate(dateKey, fallback))
+      : autoPeriodicRate
+        ? getApplicableRate(dateKey, fallback)
+        : Number(fallback);
+
+  const rows = [];
+  let runningBalance = Number(loanAmount) || 0;
+  let runningDue = 0;
+  let prevRate = null;
+
+  let y = startYear;
+  let m = startMonthIdx;
+  let guard = 0;
+
+  while (guard < 1200) {
+    const ym = toYearMonth(y, m);
+    if (ym > currentYM) break;
+
+    const fullLabel = formatFullMonthYear(y, m);
+    const shortLabel = formatShortMonthYear(y, m);
+    const emiDate = `${ym}-01`;
+    const isCurrentMonth = ym === currentYM;
+    const existingRow = scheduleByYM.get(ym);
+
+    if (existingRow) {
+      const actualPrincipalPaid =
+        existingRow.status === "Paid" ? Number(existingRow.principal) || 0 : 0;
+
+      rows.push({
+        ym,
+        emiDate: existingRow.emiDate || emiDate,
+        monthLabel: fullLabel,
+        shortLabel,
+        openingBalance: existingRow.openingBalance,
+        interestRate: existingRow.interestRate,
+        prevInterestRate: prevRate,
+        rateChanged: prevRate !== null && existingRow.interestRate !== prevRate,
+        emi: existingRow.emi,
+        actualPrincipalPaid,
+        interest: existingRow.interest,
+        interestDue: existingRow.interestDue,
+        closingBalance: existingRow.balance,
+        totalOS: existingRow.totalOS,
+        status: existingRow.status,
+        source: "schedule",
+        isCurrentMonth,
+      });
+
+      runningBalance = Number(existingRow.balance) || 0;
+      runningDue = Number(existingRow.interestDue) || 0;
+      prevRate = existingRow.interestRate;
+    } else {
+      const rowRate = getRate(emiDate, fallbackRate);
+      const isClosed = runningBalance <= 0;
+      const interest = isClosed
+        ? 0
+        : Math.round((runningBalance * rowRate) / 12 / 100);
+      const closingBalance = runningBalance;
+      const nextDue = isClosed ? runningDue : runningDue + interest;
+
+      rows.push({
+        ym,
+        emiDate,
+        monthLabel: fullLabel,
+        shortLabel,
+        openingBalance: runningBalance,
+        interestRate: rowRate,
+        prevInterestRate: prevRate,
+        rateChanged: prevRate !== null && rowRate !== prevRate,
+        emi: 0,
+        actualPrincipalPaid: 0,
+        interest,
+        interestDue: nextDue,
+        closingBalance,
+        totalOS: closingBalance + nextDue,
+        status: isClosed ? "Closed" : "No Payment",
+        source: isClosed ? "closed" : "unrecorded",
+        isCurrentMonth,
+      });
+
+      runningDue = nextDue;
+      prevRate = rowRate;
+    }
+
+    m += 1;
+    if (m > 11) {
+      m = 0;
+      y += 1;
+    }
+    guard += 1;
+  }
+
+  const currentMonthRow = rows.find((r) => r.isCurrentMonth) || null;
+
+  return {
+    rows,
+    startYM,
+    currentYM,
+    startLabel,
+    currentLabel,
+    currentMonthRow,
+    isFutureLoan: false,
+  };
+};
+
 // RECALCULATE SCHEDULE (exact sequential carry-forward algorithm)
 export const recalculateScheduleRows = (
   updated,
@@ -209,8 +423,8 @@ export const recalculateScheduleRows = (
       typeof resolveRate === "function"
         ? Number(resolveRate(row.emiDate, fallbackRate))
         : autoPeriodicRate
-        ? getApplicableRate(row.emiDate, fallbackRate)
-        : Number(interestRate);
+          ? getApplicableRate(row.emiDate, fallbackRate)
+          : Number(interestRate);
 
     row.interestRate = rowRate;
     row.prevInterestRate = prevRate;
@@ -346,7 +560,7 @@ export const formatDateReadable = (dateStr) => {
  * ============================================================
  */
 
-export const exportScheduleCSV = (filteredSchedule) => {
+export const exportScheduleCSV = (filteredSchedule, fileName = "loan_schedule.csv") => {
   const headers = [
     "Month",
     "ROI (%)",
@@ -361,14 +575,14 @@ export const exportScheduleCSV = (filteredSchedule) => {
   ];
 
   const rows = filteredSchedule.map((row) => [
-    row.month,
+    row.month || row.monthLabel,
     row.interestRate !== undefined ? Number(row.interestRate).toFixed(2) : "",
     row.openingBalance,
     row.emi,
-    row.principal,
+    row.principal !== undefined ? row.principal : row.actualPrincipalPaid,
     row.interest,
     row.interestDue,
-    row.balance,
+    row.balance !== undefined ? row.balance : row.closingBalance,
     row.totalOS,
     row.status,
   ]);
@@ -386,7 +600,7 @@ export const exportScheduleCSV = (filteredSchedule) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.setAttribute("download", "loan_schedule.csv");
+  link.setAttribute("download", fileName);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -414,22 +628,22 @@ export const exportSchedulePDF = ({
   const pageWidth = doc.internal.pageSize.getWidth();
   const fmtNum = (n) => (Number.isFinite(Number(n)) ? inrFormatter.format(Number(n)) : "0");
 
-  // Top institutional brand header band
-  doc.setFillColor(14, 77, 69); // #0E4D45
+  // Top institutional brand header band (Premium Soft Blue palette)
+  doc.setFillColor(220, 235, 250); // #DCEBFA Soft blue
   doc.rect(0, 0, pageWidth, 24, "F");
 
-  // Brass accent rule
-  doc.setFillColor(168, 113, 38); // #A87126
+  // Powder blue accent rule
+  doc.setFillColor(184, 211, 238); // #B8D3EE Powder blue
   doc.rect(0, 24, pageWidth, 1.2, "F");
 
-  doc.setTextColor(255, 254, 251);
+  doc.setTextColor(37, 54, 74); // #25364A Dark slate
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
   doc.text("MERIDIAN LEDGER", 14, 11.5);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
-  doc.setTextColor(227, 240, 236);
+  doc.setTextColor(111, 152, 189); // #6F98BD Primary accent
   const subtitleParts = ["LOAN ACCOUNT STATEMENT"];
   if (classificationLabel) {
     subtitleParts.push(classificationLabel.toUpperCase());
@@ -448,7 +662,7 @@ export const exportSchedulePDF = ({
   doc.text(`Statement Date: ${generatedAt}  ·  Rows: ${filteredSchedule.length}`, pageWidth - 14, 11.5, { align: "right" });
   const dateMetaParts = [];
   if (applicationDate) dateMetaParts.push(`Applied: ${formatDateReadable(applicationDate)}`);
-  if (loanStartDate) dateMetaParts.push(`Loan Start: ${formatDateReadable(loanStartDate)}`);
+  if (loanStartDate) dateMetaParts.push(`Sanctioned: ${formatDateReadable(loanStartDate)}`);
   doc.text(
     dateMetaParts.length > 0 ? dateMetaParts.join("  ·  ") : `Rows Shown: ${filteredSchedule.length}`,
     pageWidth - 14,
@@ -458,9 +672,9 @@ export const exportSchedulePDF = ({
 
   // Summary KPI band
   const summaryY = 31;
-  doc.setFillColor(245, 242, 236);
+  doc.setFillColor(248, 250, 252); // #F8FAFC
   doc.roundedRect(14, summaryY, pageWidth - 28, 19, 2, 2, "F");
-  doc.setDrawColor(221, 216, 206);
+  doc.setDrawColor(231, 237, 243); // #E7EDF3
   doc.roundedRect(14, summaryY, pageWidth - 28, 19, 2, 2, "S");
 
   const metrics = [
@@ -471,10 +685,10 @@ export const exportSchedulePDF = ({
       caseType === "penal"
         ? "ROI (PENAL FLAT)"
         : policyBadgeLabel
-        ? `ROI (${policyBadgeLabel.toUpperCase()})`
-        : autoPeriodicRate
-        ? "ROI (AUTO PERIODIC)"
-        : "RATE (P.A.)",
+          ? `ROI (${policyBadgeLabel.toUpperCase()})`
+          : autoPeriodicRate
+            ? "ROI (AUTO PERIODIC)"
+            : "RATE (P.A.)",
       rateSummaryLabel || `${interestRate}%`,
     ],
     ["TENURE / EMI START", `${tenure}m · ${formatDateReadable(startMonth)}`],
@@ -485,22 +699,22 @@ export const exportSchedulePDF = ({
   metrics.forEach(([label, val], idx) => {
     const x = 14 + idx * colW + 4;
     if (idx > 0) {
-      doc.setDrawColor(221, 216, 206);
+      doc.setDrawColor(231, 237, 243);
       doc.line(14 + idx * colW, summaryY + 4, 14 + idx * colW, summaryY + 15);
     }
     doc.setFont("helvetica", "bold");
     doc.setFontSize(6.5);
-    doc.setTextColor(108, 116, 128);
+    doc.setTextColor(113, 128, 150); // #718096
     doc.text(label, x, summaryY + 6.8);
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(idx === 4 ? 8.5 : 10);
     if (idx === 2 && totalOverdue > 0) {
-      doc.setTextColor(164, 38, 57);
+      doc.setTextColor(163, 50, 56);
     } else if (idx === 5) {
-      doc.setTextColor(14, 77, 69);
+      doc.setTextColor(111, 152, 189); // #6F98BD
     } else {
-      doc.setTextColor(18, 24, 32);
+      doc.setTextColor(37, 54, 74); // #25364A
     }
     doc.text(val, x, summaryY + 14);
   });
@@ -524,14 +738,14 @@ export const exportSchedulePDF = ({
     ]],
     body: filteredSchedule.map((row, index) => [
       index + 1,
-      row.month,
+      row.month || row.monthLabel,
       row.interestRate !== undefined ? formatRate(row.interestRate) : `${interestRate}%`,
       fmtNum(row.openingBalance),
       fmtNum(row.emi),
-      fmtNum(row.principal),
+      fmtNum(row.principal !== undefined ? row.principal : row.actualPrincipalPaid),
       fmtNum(row.interest),
       fmtNum(row.interestDue),
-      fmtNum(row.balance),
+      fmtNum(row.balance !== undefined ? row.balance : row.closingBalance),
       fmtNum(row.totalOS),
       row.status,
     ]),
@@ -539,19 +753,19 @@ export const exportSchedulePDF = ({
       font: "helvetica",
       fontSize: 7.8,
       cellPadding: 2.5,
-      textColor: [18, 24, 32],
-      lineColor: [221, 216, 206],
+      textColor: [37, 54, 74],
+      lineColor: [231, 237, 243],
       lineWidth: 0.2,
     },
     headStyles: {
-      fillColor: [18, 24, 32],
-      textColor: [255, 254, 251],
+      fillColor: [243, 247, 251],
+      textColor: [37, 54, 74],
       fontStyle: "bold",
       fontSize: 7.2,
       halign: "right",
     },
     alternateRowStyles: {
-      fillColor: [250, 248, 244],
+      fillColor: [248, 250, 252],
     },
     columnStyles: {
       0: { halign: "center", cellWidth: 12 },
@@ -576,24 +790,27 @@ export const exportSchedulePDF = ({
       if (hookData.section === "body") {
         const rowObj = filteredSchedule[hookData.row.index];
         if (hookData.column.index === 2 && rowObj.rateChanged) {
-          hookData.cell.styles.textColor = [168, 113, 38];
+          hookData.cell.styles.textColor = [87, 153, 202];
           hookData.cell.styles.fontStyle = "bold";
         }
         if (hookData.column.index === 7 && rowObj.interestDue > 0) {
-          hookData.cell.styles.textColor = [164, 38, 57];
+          hookData.cell.styles.textColor = [163, 50, 56];
         }
         if (hookData.column.index === 9) {
-          hookData.cell.styles.textColor = [14, 77, 69];
+          hookData.cell.styles.textColor = [36, 59, 83];
         }
         if (hookData.column.index === 10) {
           if (rowObj.status === "Overdue") {
-            hookData.cell.styles.textColor = [164, 38, 57];
+            hookData.cell.styles.textColor = [163, 50, 56];
             hookData.cell.styles.fontStyle = "bold";
           } else if (rowObj.status === "Pending") {
-            hookData.cell.styles.textColor = [168, 113, 38];
+            hookData.cell.styles.textColor = [154, 99, 18];
+            hookData.cell.styles.fontStyle = "bold";
+          } else if (rowObj.status === "No Payment") {
+            hookData.cell.styles.textColor = [92, 107, 122];
             hookData.cell.styles.fontStyle = "bold";
           } else {
-            hookData.cell.styles.textColor = [14, 77, 69];
+            hookData.cell.styles.textColor = [30, 107, 69];
           }
         }
       }
