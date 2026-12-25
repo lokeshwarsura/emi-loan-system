@@ -59,15 +59,19 @@ const toISODateKey = (date) => {
   return `${y}-${m}-${d}`;
 };
 
-export const getRatePeriod = (dateInput) => {
-  let key;
+export const normalizeDateKey = (dateInput) => {
+  if (!dateInput) return "";
   if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
-    key = dateInput;
-  } else {
-    const d = parseLocalDate(dateInput);
-    if (Number.isNaN(d.getTime())) return null;
-    key = toISODateKey(d);
+    return dateInput;
   }
+  const d = parseLocalDate(dateInput);
+  if (Number.isNaN(d.getTime())) return "";
+  return toISODateKey(d);
+};
+
+export const getRatePeriod = (dateInput) => {
+  const key = normalizeDateKey(dateInput);
+  if (!key) return null;
   return (
     INTEREST_RATE_SCHEDULE.find(
       (period) => key >= period.from && (period.to === null || key <= period.to)
@@ -111,14 +115,20 @@ export const buildSchedule = (
   startMonth,
   options = {}
 ) => {
-  const { autoPeriodicRate = false } = options;
+  const { autoPeriodicRate = false, resolveRate = null } = options;
+  const usesDynamicRate = autoPeriodicRate || typeof resolveRate === "function";
+  const getRateForDate = (dateKey, fallback) =>
+    typeof resolveRate === "function"
+      ? Number(resolveRate(dateKey, fallback))
+      : autoPeriodicRate
+      ? getApplicableRate(dateKey, fallback)
+      : Number(fallback);
+
   let balance = Number(loanAmount);
 
   const start = parseLocalDate(startMonth);
 
-  const firstRate = autoPeriodicRate
-    ? getApplicableRate(toISODateKey(start), interestRate)
-    : Number(interestRate);
+  const firstRate = getRateForDate(toISODateKey(start), interestRate);
 
   const initialEMI = calculateEMI(balance, firstRate, tenure);
 
@@ -132,13 +142,11 @@ export const buildSchedule = (
     monthDate.setMonth(start.getMonth() + i);
     const emiDate = toISODateKey(monthDate);
 
-    const rowRate = autoPeriodicRate
-      ? getApplicableRate(emiDate, interestRate)
-      : Number(interestRate);
+    const rowRate = getRateForDate(emiDate, interestRate);
 
     const rateChanged = prevRate !== null && rowRate !== prevRate;
 
-    if (autoPeriodicRate && (prevRate === null || rateChanged)) {
+    if (usesDynamicRate && (prevRate === null || rateChanged)) {
       const remainingTenure = tenure - i;
       currentEMI = calculateEMI(balance, rowRate, remainingTenure);
     }
@@ -187,20 +195,22 @@ export const recalculateScheduleRows = (
   interestRate,
   options = {}
 ) => {
-  const { autoPeriodicRate = false } = options;
+  const { autoPeriodicRate = false, resolveRate = null } = options;
   let previousDue = 0;
   let previousBalance = Number(loanAmount);
   let prevRate = null;
 
   return updated.map((originalRow) => {
     const row = { ...originalRow };
+    const fallbackRate =
+      row.interestRate !== undefined ? row.interestRate : interestRate;
 
-    const rowRate = autoPeriodicRate
-      ? getApplicableRate(
-          row.emiDate,
-          row.interestRate !== undefined ? row.interestRate : interestRate
-        )
-      : Number(interestRate);
+    const rowRate =
+      typeof resolveRate === "function"
+        ? Number(resolveRate(row.emiDate, fallbackRate))
+        : autoPeriodicRate
+        ? getApplicableRate(row.emiDate, fallbackRate)
+        : Number(interestRate);
 
     row.interestRate = rowRate;
     row.prevInterestRate = prevRate;
@@ -394,6 +404,11 @@ export const exportSchedulePDF = ({
   lastBalance,
   autoPeriodicRate = false,
   rateSummaryLabel,
+  classificationLabel,
+  caseType = "normal",
+  applicationDate,
+  loanStartDate,
+  policyBadgeLabel,
 }) => {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -415,16 +430,31 @@ export const exportSchedulePDF = ({
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(227, 240, 236);
-  doc.text("LOAN ACCOUNT STATEMENT  |  AMORTIZATION & ARREARS SCHEDULE", 14, 18.2);
+  const subtitleParts = ["LOAN ACCOUNT STATEMENT"];
+  if (classificationLabel) {
+    subtitleParts.push(classificationLabel.toUpperCase());
+  }
+  if (caseType === "penal") {
+    subtitleParts.push("PENAL CASE (11.00% FLAT)");
+  }
+  doc.text(subtitleParts.join("  |  "), 14, 18.2);
 
   const generatedAt = new Date().toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
-  doc.setFontSize(8.5);
-  doc.text(`Statement Date: ${generatedAt}`, pageWidth - 14, 11.5, { align: "right" });
-  doc.text(`Rows Shown: ${filteredSchedule.length}`, pageWidth - 14, 18.2, { align: "right" });
+  doc.setFontSize(8.2);
+  doc.text(`Statement Date: ${generatedAt}  ·  Rows: ${filteredSchedule.length}`, pageWidth - 14, 11.5, { align: "right" });
+  const dateMetaParts = [];
+  if (applicationDate) dateMetaParts.push(`Applied: ${formatDateReadable(applicationDate)}`);
+  if (loanStartDate) dateMetaParts.push(`Loan Start: ${formatDateReadable(loanStartDate)}`);
+  doc.text(
+    dateMetaParts.length > 0 ? dateMetaParts.join("  ·  ") : `Rows Shown: ${filteredSchedule.length}`,
+    pageWidth - 14,
+    18.2,
+    { align: "right" }
+  );
 
   // Summary KPI band
   const summaryY = 31;
@@ -438,10 +468,16 @@ export const exportSchedulePDF = ({
     ["BASE EMI", `INR ${fmtNum(originalEMI)}`],
     ["INTEREST DUE", `INR ${fmtNum(totalOverdue)}`],
     [
-      autoPeriodicRate ? "ROI (AUTO PERIODIC)" : "RATE (P.A.)",
+      caseType === "penal"
+        ? "ROI (PENAL FLAT)"
+        : policyBadgeLabel
+        ? `ROI (${policyBadgeLabel.toUpperCase()})`
+        : autoPeriodicRate
+        ? "ROI (AUTO PERIODIC)"
+        : "RATE (P.A.)",
       rateSummaryLabel || `${interestRate}%`,
     ],
-    ["TENURE / START", `${tenure}m · ${formatDateReadable(startMonth)}`],
+    ["TENURE / EMI START", `${tenure}m · ${formatDateReadable(startMonth)}`],
     ["TOTAL OUTSTANDING", `INR ${fmtNum(lastBalance)}`],
   ];
 

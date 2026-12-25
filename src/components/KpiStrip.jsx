@@ -6,6 +6,9 @@ export default function KpiStrip({
   autoPeriodicRate,
   rateSummaryLabel,
   rateSummarySub,
+  policy,
+  applicationDate,
+  loanStartDate,
   tenure,
   startMonth,
   originalEMI,
@@ -14,6 +17,7 @@ export default function KpiStrip({
   scheduleCount,
   filteredCount,
 }) {
+  const isPenal = policy?.isPenal;
   const isFiltered = scheduleCount > 0 && filteredCount < scheduleCount;
   const principalNum = Number(loanAmount) || 0;
   const paidProgress =
@@ -49,13 +53,18 @@ export default function KpiStrip({
     },
     {
       label: "Rate of Interest",
-      value: autoPeriodicRate
+      value: isPenal
+        ? formatRate(policy.fixedRate)
+        : autoPeriodicRate
         ? rateSummaryLabel || formatRate(interestRate)
         : `${interestRate || 0}%`,
-      sub: autoPeriodicRate
-        ? rateSummarySub || "Auto Periodic"
+      sub: isPenal
+        ? "Penal Flat Override"
+        : autoPeriodicRate
+        ? rateSummarySub || policy?.badgeLabel || "Auto Periodic"
         : "Per Annum",
-      tone: "brass",
+      tone: isPenal ? "crimson" : "brass",
+      alert: Boolean(isPenal),
     },
     {
       label: "EMI Start",
@@ -83,9 +92,21 @@ export default function KpiStrip({
             <h1 className="font-display text-3xl text-ink mt-0.5">
               Loan Account Statement
             </h1>
+            {policy && (
+              <div className="text-[11px] text-ink-secondary mt-0.5">
+                {policy.classificationLabel}
+                {isPenal ? " · PENAL CASE (11.00% FLAT)" : " · Normal Case"}
+              </div>
+            )}
           </div>
           <div className="text-right text-xs text-ink-secondary num">
             <div>Statement Date: {statementDate}</div>
+            {applicationDate && (
+              <div>Applied: {formatDateReadable(applicationDate)}</div>
+            )}
+            {loanStartDate && (
+              <div>Loan Start: {formatDateReadable(loanStartDate)}</div>
+            )}
             <div>Installments Shown: {filteredCount} of {scheduleCount}</div>
           </div>
         </div>
@@ -95,9 +116,14 @@ export default function KpiStrip({
       <div className="print-hidden flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-5 mb-5 border-b border-line">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5 text-[11px] uppercase tracking-[0.16em] text-ink-muted font-medium mb-2">
-            <span>Account Statement</span>
+            <span>{policy ? policy.classificationLabel : "Account Statement"}</span>
             <span className="text-line-strong">/</span>
             <span className="num">Ref {statementDate}</span>
+            {isPenal && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-crimson-soft text-crimson border border-crimson/30 text-[10px] tracking-[0.1em] font-semibold">
+                Penal Case · 11.00% Flat
+              </span>
+            )}
             {isFiltered && (
               <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-brass-soft text-brass border border-brass/25 text-[10px] tracking-[0.1em] font-semibold">
                 Filtered View · {filteredCount}/{scheduleCount}

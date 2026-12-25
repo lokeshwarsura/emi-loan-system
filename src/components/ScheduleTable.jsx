@@ -14,6 +14,7 @@ export default function ScheduleTable({
   originalEMI,
   totalOverdue,
   lastBalance,
+  policy,
   onUpdateEMI,
   onStatusChange,
   onResetFilters,
@@ -218,12 +219,18 @@ export default function ScheduleTable({
                         <div className="inline-flex flex-col items-end">
                           <span
                             title={
-                              row.rateChanged
+                              policy?.isPenal
+                                ? `Penal Case flat rate (${formatRate(row.interestRate)})`
+                                : row.rateChanged
                                 ? `Rate reset: ${formatRate(row.prevInterestRate)} → ${formatRate(row.interestRate)}`
+                                : policy?.isFixedByPolicy
+                                ? `${policy.badgeLabel} (${formatRate(row.interestRate)})`
                                 : `Applicable rate for ${row.month}`
                             }
                             className={`num text-[12px] font-medium ${
-                              row.rateChanged
+                              policy?.isPenal
+                                ? "text-crimson font-semibold"
+                                : row.rateChanged
                                 ? "text-brass font-semibold"
                                 : "text-ink-secondary"
                             }`}
@@ -232,11 +239,15 @@ export default function ScheduleTable({
                               ? formatRate(row.interestRate)
                               : "—"}
                           </span>
-                          {row.rateChanged && (
+                          {policy?.isPenal ? (
+                            <span className="print-hidden text-[9px] uppercase tracking-[0.08em] font-semibold text-crimson leading-none mt-0.5">
+                              Penal
+                            </span>
+                          ) : row.rateChanged ? (
                             <span className="print-hidden text-[9px] uppercase tracking-[0.08em] font-semibold text-brass leading-none mt-0.5">
                               Reset
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </td>
 

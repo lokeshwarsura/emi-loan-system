@@ -9,6 +9,7 @@ import {
 
 export default function Header({
   totalOverdue,
+  isPenal = false,
   hasSchedule,
   darkMode,
   onToggleTheme,
@@ -39,23 +40,29 @@ export default function Header({
 
         {/* Status Pill + Actions */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Penal Override Pill */}
+          {isPenal && (
+            <div className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-crimson/35 bg-crimson-soft text-crimson text-[11px] font-semibold uppercase tracking-[0.1em]">
+              <span className="w-1.5 h-1.5 rounded-full bg-crimson" />
+              Penal Case · 11%
+            </div>
+          )}
+
           {/* Reactive Account Health Indicator */}
           {hasSchedule && (
             <div
-              className={`hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-semibold uppercase tracking-[0.1em] transition-colors ${
-                isArrears
-                  ? "border-crimson/30 bg-crimson-soft text-crimson"
-                  : "border-accent/25 bg-accent-soft text-accent"
-              }`}
+              className={`hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-semibold uppercase tracking-[0.1em] transition-colors ${isArrears
+                ? "border-crimson/30 bg-crimson-soft text-crimson"
+                : "border-accent/25 bg-accent-soft text-accent"
+                }`}
             >
               <span className="relative flex h-2 w-2">
                 {isArrears && (
                   <span className="pulse-ring absolute inline-flex h-full w-full rounded-full bg-crimson" />
                 )}
                 <span
-                  className={`relative inline-flex rounded-full h-2 w-2 ${
-                    isArrears ? "bg-crimson" : "bg-accent"
-                  }`}
+                  className={`relative inline-flex rounded-full h-2 w-2 ${isArrears ? "bg-crimson" : "bg-accent"
+                    }`}
                 />
               </span>
               {isArrears ? "Arrears Active" : "Performing"}

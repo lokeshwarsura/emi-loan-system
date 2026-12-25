@@ -13,9 +13,12 @@ import {
   exportSchedulePDF,
   filterSchedule,
   formatRate,
-  getApplicableRate,
   recalculateScheduleRows,
 } from "./utils/loanMath";
+import {
+  evaluateInterestPolicy,
+  getDefaultSubcategory,
+} from "./utils/loanPolicy";
 
 const DEFAULT_LOAN = {
   loanAmount: 100000,
@@ -23,6 +26,11 @@ const DEFAULT_LOAN = {
   tenure: 12,
   startMonth: "2025-01-01",
   autoPeriodicRate: true,
+  loanCategory: "HOUSE",
+  loanSubcategory: "HOUSE_CONSTRUCTION",
+  applicationDate: "2025-01-01",
+  loanStartDate: "2025-01-01",
+  caseType: "normal",
 };
 
 function getInitialTheme() {
@@ -60,22 +68,88 @@ export default function App() {
   const [autoPeriodicRate, setAutoPeriodicRate] = useState(
     DEFAULT_LOAN.autoPeriodicRate
   );
+  const [loanCategory, setLoanCategory] = useState(DEFAULT_LOAN.loanCategory);
+  const [loanSubcategory, setLoanSubcategory] = useState(
+    DEFAULT_LOAN.loanSubcategory
+  );
+  const [applicationDate, setApplicationDate] = useState(
+    DEFAULT_LOAN.applicationDate
+  );
+  const [loanStartDate, setLoanStartDate] = useState(
+    DEFAULT_LOAN.loanStartDate
+  );
+  const [caseType, setCaseType] = useState(DEFAULT_LOAN.caseType);
 
   // Track parameters used to generate the currently loaded schedule (UI dirty indicator)
   const [activeParams, setActiveParams] = useState(DEFAULT_LOAN);
 
-  // EMI SCHEDULE (auto-populated on first load using the exact default formula)
-  const [initialData] = useState(() =>
-    buildSchedule(
+  // Centralized Policy Evaluators (draft = live form; active = loaded schedule)
+  const draftPolicy = useMemo(
+    () =>
+      evaluateInterestPolicy({
+        loanCategory,
+        loanSubcategory,
+        applicationDate,
+        loanStartDate,
+        caseType,
+        autoPeriodicRate,
+        fallbackRate: interestRate,
+      }),
+    [
+      loanCategory,
+      loanSubcategory,
+      applicationDate,
+      loanStartDate,
+      caseType,
+      autoPeriodicRate,
+      interestRate,
+    ]
+  );
+
+  const activePolicy = useMemo(
+    () =>
+      evaluateInterestPolicy({
+        loanCategory: activeParams.loanCategory,
+        loanSubcategory: activeParams.loanSubcategory,
+        applicationDate: activeParams.applicationDate,
+        loanStartDate: activeParams.loanStartDate,
+        caseType: activeParams.caseType,
+        autoPeriodicRate: activeParams.autoPeriodicRate,
+        fallbackRate: activeParams.interestRate,
+      }),
+    [activeParams]
+  );
+
+  // EMI SCHEDULE (auto-populated on first load using the centralized policy + existing engine)
+  const [initialData] = useState(() => {
+    const initialPolicy = evaluateInterestPolicy({
+      loanCategory: DEFAULT_LOAN.loanCategory,
+      loanSubcategory: DEFAULT_LOAN.loanSubcategory,
+      applicationDate: DEFAULT_LOAN.applicationDate,
+      loanStartDate: DEFAULT_LOAN.loanStartDate,
+      caseType: DEFAULT_LOAN.caseType,
+      autoPeriodicRate: DEFAULT_LOAN.autoPeriodicRate,
+      fallbackRate: DEFAULT_LOAN.interestRate,
+    });
+    return buildSchedule(
       DEFAULT_LOAN.loanAmount,
       DEFAULT_LOAN.interestRate,
       DEFAULT_LOAN.tenure,
       DEFAULT_LOAN.startMonth,
-      { autoPeriodicRate: DEFAULT_LOAN.autoPeriodicRate }
-    )
-  );
+      {
+        autoPeriodicRate: DEFAULT_LOAN.autoPeriodicRate,
+        resolveRate: initialPolicy.resolveRate,
+      }
+    );
+  });
   const [schedule, setSchedule] = useState(initialData.schedule);
   const [originalEMI, setOriginalEMI] = useState(initialData.emi);
+
+  // Category switch resets subcategory to its default cleanly
+  const handleCategoryChange = (nextCategory) => {
+    setLoanCategory(nextCategory);
+    setLoanSubcategory(getDefaultSubcategory(nextCategory));
+  };
 
   // FILTERS
   const [fromMonth, setFromMonth] = useState("");
@@ -90,7 +164,10 @@ export default function App() {
       interestRate,
       tenure,
       startMonth,
-      { autoPeriodicRate }
+      {
+        autoPeriodicRate,
+        resolveRate: draftPolicy.resolveRate,
+      }
     );
     setOriginalEMI(emi);
     setSchedule(data);
@@ -100,16 +177,24 @@ export default function App() {
       tenure,
       startMonth,
       autoPeriodicRate,
+      loanCategory,
+      loanSubcategory,
+      applicationDate,
+      loanStartDate,
+      caseType,
     });
   };
 
-  // RECALCULATE WRAPPER (preserves exact algorithm with live loanAmount & interestRate)
+  // RECALCULATE WRAPPER (preserves exact algorithm with active schedule policy)
   const recalculateSchedule = (updated) => {
     const recalculated = recalculateScheduleRows(
       updated,
       loanAmount,
       interestRate,
-      { autoPeriodicRate: activeParams.autoPeriodicRate }
+      {
+        autoPeriodicRate: activeParams.autoPeriodicRate,
+        resolveRate: activePolicy.resolveRate,
+      }
     );
     setSchedule(recalculated);
   };
@@ -224,6 +309,18 @@ export default function App() {
 
   // ACTIVE PERIODIC RATE SUMMARY (display-only)
   const rateSummary = useMemo(() => {
+    if (activePolicy.isPenal) {
+      return {
+        label: formatRate(activePolicy.fixedRate),
+        sub: "Penal Flat Override",
+      };
+    }
+    if (activePolicy.isFixedByPolicy) {
+      return {
+        label: formatRate(activePolicy.fixedRate),
+        sub: activePolicy.badgeLabel,
+      };
+    }
     if (!activeParams.autoPeriodicRate || filteredSchedule.length === 0) {
       return { label: null, sub: null };
     }
@@ -235,19 +332,17 @@ export default function App() {
     if (unique.length === 1) {
       return {
         label: formatRate(unique[0]),
-        sub: "Auto Periodic",
+        sub: activePolicy.badgeLabel,
       };
     }
     return {
       label: `${formatRate(Math.min(...unique))}–${formatRate(Math.max(...unique))}`,
-      sub: `Auto Periodic · ${unique.length} rates`,
+      sub: `${activePolicy.badgeLabel} · ${unique.length} rates`,
     };
-  }, [activeParams.autoPeriodicRate, filteredSchedule]);
+  }, [activeParams.autoPeriodicRate, activePolicy, filteredSchedule]);
 
   // LIVE PREVIEW EMI (read-only indicator inside LoanForm)
-  const previewRate = autoPeriodicRate
-    ? getApplicableRate(startMonth, interestRate)
-    : Number(interestRate);
+  const previewRate = draftPolicy.resolveRate(startMonth, interestRate);
   const previewEMI = calculateEMI(
     Number(loanAmount),
     previewRate,
@@ -259,7 +354,12 @@ export default function App() {
     Number(interestRate) !== Number(activeParams.interestRate) ||
     Number(tenure) !== Number(activeParams.tenure) ||
     startMonth !== activeParams.startMonth ||
-    autoPeriodicRate !== activeParams.autoPeriodicRate;
+    autoPeriodicRate !== activeParams.autoPeriodicRate ||
+    loanCategory !== activeParams.loanCategory ||
+    loanSubcategory !== activeParams.loanSubcategory ||
+    applicationDate !== activeParams.applicationDate ||
+    loanStartDate !== activeParams.loanStartDate ||
+    caseType !== activeParams.caseType;
 
   // EXPORTS
   const handlePrint = () => window.print();
@@ -276,12 +376,18 @@ export default function App() {
       lastBalance,
       autoPeriodicRate: activeParams.autoPeriodicRate,
       rateSummaryLabel: rateSummary.label,
+      classificationLabel: activePolicy.classificationLabel,
+      caseType: activeParams.caseType,
+      applicationDate: activeParams.applicationDate,
+      loanStartDate: activeParams.loanStartDate,
+      policyBadgeLabel: activePolicy.badgeLabel,
     });
 
   return (
     <div className="relative z-10 min-h-screen flex flex-col">
       <Header
         totalOverdue={totalOverdue}
+        isPenal={activePolicy.isPenal}
         hasSchedule={schedule.length > 0}
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((d) => !d)}
@@ -297,6 +403,9 @@ export default function App() {
           autoPeriodicRate={activeParams.autoPeriodicRate}
           rateSummaryLabel={rateSummary.label}
           rateSummarySub={rateSummary.sub}
+          policy={activePolicy}
+          applicationDate={activeParams.applicationDate}
+          loanStartDate={activeParams.loanStartDate}
           tenure={tenure}
           startMonth={startMonth}
           originalEMI={originalEMI}
@@ -316,10 +425,20 @@ export default function App() {
               setInterestRate={setInterestRate}
               autoPeriodicRate={autoPeriodicRate}
               setAutoPeriodicRate={setAutoPeriodicRate}
+              loanCategory={loanCategory}
+              onCategoryChange={handleCategoryChange}
+              loanSubcategory={loanSubcategory}
+              setLoanSubcategory={setLoanSubcategory}
+              applicationDate={applicationDate}
+              setApplicationDate={setApplicationDate}
+              loanStartDate={loanStartDate}
+              setLoanStartDate={setLoanStartDate}
+              setCaseType={setCaseType}
               tenure={tenure}
               setTenure={setTenure}
               startMonth={startMonth}
               setStartMonth={setStartMonth}
+              policy={draftPolicy}
               onGenerate={generateSchedule}
               isDirty={isDirty}
               previewEMI={previewEMI}
@@ -335,7 +454,7 @@ export default function App() {
 
         <InterestRateHistory
           schedule={schedule}
-          autoPeriodicRate={activeParams.autoPeriodicRate}
+          policy={activePolicy}
         />
 
         <FilterBar
@@ -362,6 +481,7 @@ export default function App() {
           originalEMI={originalEMI}
           totalOverdue={totalOverdue}
           lastBalance={lastBalance}
+          policy={activePolicy}
           onUpdateEMI={updateEMI}
           onStatusChange={handleStatusChange}
           onResetFilters={resetAllFilters}
