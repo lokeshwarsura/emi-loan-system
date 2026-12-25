@@ -3,6 +3,7 @@ import {
   DownloadIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
+  LogOutIcon,
   MoonIcon,
   PrinterIcon,
   SunIcon,
@@ -15,7 +16,9 @@ export default function Header({
   canExport = hasSchedule,
   activeView = "scheduler",
   darkMode,
+  userName,
   onToggleTheme,
+  onSignOut,
   onPrint,
   onExportCSV,
   onExportXLSX,
@@ -139,6 +142,18 @@ export default function Header({
               <MoonIcon className="w-3.5 h-3.5" />
             )}
           </button>
+
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label="Sign out"
+              title={userName ? `Sign out (${userName})` : "Sign out"}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-line bg-surface hover:bg-crimson-soft/70 hover:border-crimson-line text-ink-secondary hover:text-crimson transition-colors"
+            >
+              <LogOutIcon className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </header>

@@ -4,8 +4,10 @@ import FilterBar from "./components/FilterBar";
 import Header from "./components/Header";
 import KpiStrip from "./components/KpiStrip";
 import LoanForm from "./components/LoanForm";
+import LoginScreen from "./components/LoginScreen";
 import OutstandingHistory from "./components/OutstandingHistory";
 import ScheduleTable from "./components/ScheduleTable";
+import { clearSession, getStoredSession } from "./utils/auth";
 import {
   buildOutstandingHistory,
   buildSchedule,
@@ -47,8 +49,10 @@ function getInitialTheme() {
 }
 
 export default function App() {
-  // THEME
+  // THEME (shared across sign-in screen and authenticated workspace)
   const [darkMode, setDarkMode] = useState(getInitialTheme);
+  // AUTH SESSION (client-side salted SHA-256 session gate)
+  const [authSession, setAuthSession] = useState(getStoredSession);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -63,6 +67,33 @@ export default function App() {
       // ignore storage errors
     }
   }, [darkMode]);
+
+  const handleSignOut = () => {
+    clearSession();
+    setAuthSession(null);
+  };
+
+  if (!authSession) {
+    return (
+      <LoginScreen
+        darkMode={darkMode}
+        onToggleTheme={() => setDarkMode((d) => !d)}
+        onAuthenticated={setAuthSession}
+      />
+    );
+  }
+
+  return (
+    <LedgerWorkspace
+      darkMode={darkMode}
+      onToggleTheme={() => setDarkMode((d) => !d)}
+      userName={authSession.user}
+      onSignOut={handleSignOut}
+    />
+  );
+}
+
+function LedgerWorkspace({ darkMode, onToggleTheme, userName, onSignOut }) {
 
   // LOAN DETAILS
   const [loanAmount, setLoanAmount] = useState(DEFAULT_LOAN.loanAmount);
@@ -518,7 +549,9 @@ export default function App() {
         canExport={canExport}
         activeView={activeView}
         darkMode={darkMode}
-        onToggleTheme={() => setDarkMode((d) => !d)}
+        userName={userName}
+        onToggleTheme={onToggleTheme}
+        onSignOut={onSignOut}
         onPrint={handlePrint}
         onExportCSV={handleExportCSV}
         onExportXLSX={handleExportXLSX}
