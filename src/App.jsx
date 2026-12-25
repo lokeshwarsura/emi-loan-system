@@ -4,10 +4,10 @@ import FilterBar from "./components/FilterBar";
 import Header from "./components/Header";
 import KpiStrip from "./components/KpiStrip";
 import LoanForm from "./components/LoanForm";
-import LoginScreen from "./components/LoginScreen";
 import OutstandingHistory from "./components/OutstandingHistory";
+import PinScreen from "./components/PinScreen";
 import ScheduleTable from "./components/ScheduleTable";
-import { clearSession, getStoredSession } from "./utils/auth";
+import { getInactivityTimeoutMs } from "./utils/pinAccess";
 import {
   buildOutstandingHistory,
   buildSchedule,
@@ -49,10 +49,10 @@ function getInitialTheme() {
 }
 
 export default function App() {
-  // THEME (shared across sign-in screen and authenticated workspace)
+  // THEME (shared across PIN screen and unlocked workspace)
   const [darkMode, setDarkMode] = useState(getInitialTheme);
-  // AUTH SESSION (client-side salted SHA-256 session gate)
-  const [authSession, setAuthSession] = useState(getStoredSession);
+  // In-memory unlock flag only — refreshing the page always requires PIN entry again
+  const [isUnlocked, setIsUnlocked] = useState(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -68,17 +68,37 @@ export default function App() {
     }
   }, [darkMode]);
 
-  const handleSignOut = () => {
-    clearSession();
-    setAuthSession(null);
-  };
+  // Optional inactivity auto-lock while unlocked
+  useEffect(() => {
+    if (!isUnlocked) return;
+    const timeoutMs = getInactivityTimeoutMs();
+    if (timeoutMs <= 0) return;
 
-  if (!authSession) {
+    let timerId = window.setTimeout(() => setIsUnlocked(false), timeoutMs);
+    const resetTimer = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => setIsUnlocked(false), timeoutMs);
+    };
+
+    const events = ["pointerdown", "keydown", "touchstart", "scroll"];
+    events.forEach((evt) =>
+      window.addEventListener(evt, resetTimer, { passive: true })
+    );
+
+    return () => {
+      window.clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+    };
+  }, [isUnlocked]);
+
+  const handleLock = () => setIsUnlocked(false);
+
+  if (!isUnlocked) {
     return (
-      <LoginScreen
+      <PinScreen
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((d) => !d)}
-        onAuthenticated={setAuthSession}
+        onUnlock={() => setIsUnlocked(true)}
       />
     );
   }
@@ -87,13 +107,12 @@ export default function App() {
     <LedgerWorkspace
       darkMode={darkMode}
       onToggleTheme={() => setDarkMode((d) => !d)}
-      userName={authSession.user}
-      onSignOut={handleSignOut}
+      onLock={handleLock}
     />
   );
 }
 
-function LedgerWorkspace({ darkMode, onToggleTheme, userName, onSignOut }) {
+function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
 
   // LOAN DETAILS
   const [loanAmount, setLoanAmount] = useState(DEFAULT_LOAN.loanAmount);
@@ -549,9 +568,8 @@ function LedgerWorkspace({ darkMode, onToggleTheme, userName, onSignOut }) {
         canExport={canExport}
         activeView={activeView}
         darkMode={darkMode}
-        userName={userName}
         onToggleTheme={onToggleTheme}
-        onSignOut={onSignOut}
+        onLock={onLock}
         onPrint={handlePrint}
         onExportCSV={handleExportCSV}
         onExportXLSX={handleExportXLSX}

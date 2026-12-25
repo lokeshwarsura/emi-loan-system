@@ -3,7 +3,7 @@ import {
   DownloadIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
-  LogOutIcon,
+  LockIcon,
   MoonIcon,
   PrinterIcon,
   SunIcon,
@@ -16,9 +16,8 @@ export default function Header({
   canExport = hasSchedule,
   activeView = "scheduler",
   darkMode,
-  userName,
   onToggleTheme,
-  onSignOut,
+  onLock,
   onPrint,
   onExportCSV,
   onExportXLSX,
@@ -143,15 +142,15 @@ export default function Header({
             )}
           </button>
 
-          {onSignOut && (
+          {onLock && (
             <button
               type="button"
-              onClick={onSignOut}
-              aria-label="Sign out"
-              title={userName ? `Sign out (${userName})` : "Sign out"}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-line bg-surface hover:bg-crimson-soft/70 hover:border-crimson-line text-ink-secondary hover:text-crimson transition-colors"
+              onClick={onLock}
+              aria-label="Lock application"
+              title="Lock Meridian Ledger"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-line bg-surface hover:bg-soft-blue/70 hover:border-powder-blue text-ink-secondary hover:text-ink transition-colors"
             >
-              <LogOutIcon className="w-3.5 h-3.5" />
+              <LockIcon className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
