@@ -6,32 +6,23 @@ export const BrandMark = ({ className = "w-7 h-7" }) => (
     className={className}
     aria-hidden="true"
   >
-    <rect width="32" height="32" rx="7" fill="rgb(var(--color-light-blue))" />
-    <rect
-      x="0.75"
-      y="0.75"
-      width="30.5"
-      height="30.5"
-      rx="6.25"
-      stroke="rgb(var(--color-sky-primary))"
-      strokeWidth="1.2"
-    />
+    <rect width="32" height="32" rx="7" fill="rgb(var(--color-deep-blue))" />
     <path
-      d="M7 22L12.5 16.5L17 19.5L25 10.5"
-      stroke="rgb(var(--color-ink))"
-      strokeWidth="2.1"
+      d="M7.5 22L13 16.5L17.5 19.5L24.5 10.5"
+      stroke="rgb(var(--color-surface))"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <circle cx="25" cy="10.5" r="2.2" fill="rgb(var(--color-deep-blue))" />
+    <circle cx="24.5" cy="10.5" r="2.2" fill="rgb(var(--color-sky-primary))" />
     <line
-      x1="7"
+      x1="7.5"
       y1="25"
-      x2="25"
+      x2="24.5"
       y2="25"
-      stroke="rgb(var(--color-deep-blue))"
-      strokeOpacity="0.4"
-      strokeWidth="1.2"
+      stroke="rgb(var(--color-powder-blue))"
+      strokeOpacity="0.45"
+      strokeWidth="1.1"
       strokeLinecap="round"
     />
   </svg>
@@ -59,6 +50,14 @@ export const FileTextIcon = ({ className = "w-4 h-4" }) => (
     <polyline points="14 2 14 8 20 8" />
     <line x1="16" y1="13" x2="8" y2="13" />
     <line x1="16" y1="17" x2="8" y2="17" />
+  </svg>
+);
+
+export const FileSpreadsheetIcon = ({ className = "w-4 h-4" }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <polyline points="14 2 14 8 20 8" />
+    <path d="M8 13h8M8 17h8M12 11v8" />
   </svg>
 );
 

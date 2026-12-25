@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { formatINR, formatRate } from "../utils/loanMath";
+import { computeStatementSummary, formatINR, formatRate } from "../utils/loanMath";
 import { AlertDotIcon, RotateCcwIcon } from "./Icons";
 
 const STATUS_STYLES = {
@@ -13,10 +13,10 @@ export default function ScheduleTable({
   schedule,
   filteredSchedule,
   originalEMI,
-  totalOverdue,
   lastBalance,
   policy,
   manualStatuses = {},
+  statementRef,
   onUpdateEMI,
   onStatusChange,
   onResetFilters,
@@ -24,49 +24,41 @@ export default function ScheduleTable({
 }) {
   const [compact, setCompact] = useState(false);
 
-  const totals = useMemo(() => {
-    return filteredSchedule.reduce(
-      (acc, row) => {
-        acc.emi += Number(row.emi) || 0;
-        acc.principal += Number(row.principal) || 0;
-        acc.interest += Number(row.interest) || 0;
-        return acc;
-      },
-      { emi: 0, principal: 0, interest: 0 }
-    );
-  }, [filteredSchedule]);
+  const statementSummary = useMemo(
+    () => computeStatementSummary(filteredSchedule),
+    [filteredSchedule]
+  );
 
-  const cellPad = compact ? "px-3 py-2" : "px-3.5 sm:px-4 py-3";
-  const lastRow =
-    filteredSchedule.length > 0
-      ? filteredSchedule[filteredSchedule.length - 1]
-      : null;
+  const cellPad = compact ? "px-4 py-2.5" : "px-4 py-3.5";
+  const closingInterestDue = statementSummary.closingInterestDue;
+  const closingBalance = statementSummary.closingBalance;
+  const closingTotalOS = statementSummary.closingTotalOS || lastBalance;
 
   return (
-    <section className="animate-fade-up stagger-4 print-table-wrap solid-card rounded-xl overflow-hidden">
-      {/* Table Header Bar */}
+    <section className="bg-surface">
+      {/* Ledger Title Bar */}
       <div className="print-hidden px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-ink flex items-center gap-2">
-            <span>Amortization Ledger</span>
-            <span className="num text-[11px] font-medium px-2 py-0.5 rounded-md bg-surface-alt text-ink-secondary border border-line">
+          <h2 className="font-heading text-[15px] font-semibold text-ink flex items-center gap-2.5">
+            <span>Amortization ledger</span>
+            <span className="num text-xs font-normal text-ink-muted">
               {filteredSchedule.length} {filteredSchedule.length === 1 ? "row" : "rows"}
             </span>
           </h2>
-          <p className="text-xs text-ink-muted mt-1">
-            Edit any EMI cell or payment status inline — subsequent balances and carry-forward interest recalculate automatically.
+          <p className="text-xs text-ink-muted mt-0.5">
+            Edit any EMI or payment status inline to recalculate subsequent balances automatically.
           </p>
         </div>
 
-        {/* Density Toggle */}
-        <div className="inline-flex rounded-lg border border-line bg-surface-alt p-1 gap-1">
+        {/* Clean Density Switcher */}
+        <div className="inline-flex items-center gap-4 text-xs">
           <button
             type="button"
             onClick={() => setCompact(false)}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+            className={`pb-0.5 border-b transition-colors ${
               !compact
-                ? "bg-surface text-ink shadow-sm border border-line/70"
-                : "text-ink-muted hover:text-ink"
+                ? "border-ink text-ink font-semibold"
+                : "border-transparent text-ink-muted hover:text-ink"
             }`}
           >
             Comfortable
@@ -74,10 +66,10 @@ export default function ScheduleTable({
           <button
             type="button"
             onClick={() => setCompact(true)}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+            className={`pb-0.5 border-b transition-colors ${
               compact
-                ? "bg-surface text-ink shadow-sm border border-line/70"
-                : "text-ink-muted hover:text-ink"
+                ? "border-ink text-ink font-semibold"
+                : "border-transparent text-ink-muted hover:text-ink"
             }`}
           >
             Compact
@@ -95,36 +87,35 @@ export default function ScheduleTable({
           <button
             type="button"
             onClick={onGenerate}
-            className="inline-flex items-center px-4 py-2 rounded-lg bg-sky-primary hover:bg-sky-hover text-ink text-xs font-semibold transition-colors"
+            className="h-10 inline-flex items-center px-5 rounded-lg bg-deep-blue hover:opacity-90 text-surface text-xs font-semibold transition-opacity"
           >
             Generate EMI Schedule
           </button>
         </div>
       ) : filteredSchedule.length === 0 ? (
         <div className="p-12 text-center">
-          <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-brass-soft text-brass mb-3">
+          <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-soft-blue text-ink-secondary mb-3">
             <AlertDotIcon className="w-5 h-5" />
           </div>
           <p className="text-sm font-medium text-ink mb-1">No installments match your active filters</p>
           <p className="text-xs text-ink-muted mb-5">
-            Try widening your start/end month range or clearing custom month entries.
+            Widen the date range or clear specific month selections.
           </p>
           <button
             type="button"
             onClick={onResetFilters}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-line-strong bg-surface hover:bg-surface-alt text-xs font-semibold text-ink transition-colors"
+            className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg border border-line bg-surface hover:bg-soft-blue/70 text-xs font-semibold text-ink transition-colors"
           >
             <RotateCcwIcon className="w-3.5 h-3.5" />
-            Reset Filters
+            Reset filters
           </button>
         </div>
       ) : (
         <>
-          {/* Responsive Table Scroll Area */}
-          <div className="overflow-x-auto max-h-[640px] overflow-y-auto ledger-scroll">
-            <table className="print-table min-w-[1060px] w-full border-collapse text-left">
+          <div className="print-scroll-reset overflow-x-auto max-h-[640px] overflow-y-auto ledger-scroll">
+            <table className="print-table min-w-[1080px] w-full border-collapse text-left">
               <thead>
-                <tr className="bg-surface-alt border-b border-line-strong text-[10px] uppercase tracking-[0.13em] font-semibold text-ink-secondary">
+                <tr className="bg-surface-alt border-b border-line text-[11px] font-semibold text-ink-muted">
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-center whitespace-nowrap">
                     Sl. No
                   </th>
@@ -135,7 +126,7 @@ export default function ScheduleTable({
                     ROI
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
-                    Opening Balance
+                    Opening balance
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap w-32">
                     EMI
@@ -147,7 +138,7 @@ export default function ScheduleTable({
                     Interest
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
-                    Interest Due
+                    Interest due
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
                     Balance
@@ -156,7 +147,7 @@ export default function ScheduleTable({
                     Total O/S
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-center whitespace-nowrap w-40">
-                    Payment Status
+                    Payment status
                   </th>
                 </tr>
               </thead>
@@ -188,11 +179,10 @@ export default function ScheduleTable({
                           : isPending
                           ? "bg-amber-soft/35 hover:bg-amber-soft/50"
                           : isNoPayment
-                          ? "bg-neutral-status-soft/60 hover:bg-soft-blue/70"
-                          : "bg-surface hover:bg-soft-blue"
+                          ? "bg-neutral-status-soft/60 hover:bg-soft-blue/50"
+                          : "bg-surface hover:bg-soft-blue/45"
                       }`}
                     >
-                      {/* Sl. No */}
                       <td
                         className={`${cellPad} text-center num text-xs text-ink-muted border-l-2 ${
                           isOverdue
@@ -207,22 +197,20 @@ export default function ScheduleTable({
                         {String(displayIndex + 1).padStart(2, "0")}
                       </td>
 
-                      {/* Month */}
                       <td className={`${cellPad} whitespace-nowrap`}>
                         <div className="flex items-center gap-2">
-                          <span className="num text-[13px] font-semibold text-ink">
+                          <span className="num text-[13px] font-medium text-ink">
                             {row.month}
                           </span>
                           {isModifiedEMI && (
                             <span
                               title={`Custom EMI (Scheduled: ${formatINR(baselineEMI)})`}
-                              className="print-hidden w-1.5 h-1.5 rounded-full bg-brass shrink-0"
+                              className="print-hidden w-1.5 h-1.5 rounded-full bg-sky-primary shrink-0"
                             />
                           )}
                         </div>
                       </td>
 
-                      {/* Applicable Periodic ROI */}
                       <td className={`${cellPad} text-right whitespace-nowrap`}>
                         <div className="inline-flex flex-col items-end">
                           <span
@@ -235,11 +223,11 @@ export default function ScheduleTable({
                                 ? `${policy.badgeLabel} (${formatRate(row.interestRate)})`
                                 : `Applicable rate for ${row.month}`
                             }
-                            className={`num text-[12px] font-medium ${
+                            className={`num text-[13px] ${
                               policy?.isPenal
                                 ? "text-crimson font-semibold"
                                 : row.rateChanged
-                                ? "text-brass font-semibold"
+                                ? "text-ink font-semibold"
                                 : "text-ink-secondary"
                             }`}
                           >
@@ -248,23 +236,21 @@ export default function ScheduleTable({
                               : "—"}
                           </span>
                           {policy?.isPenal ? (
-                            <span className="print-hidden text-[9px] uppercase tracking-[0.08em] font-semibold text-crimson leading-none mt-0.5">
+                            <span className="print-hidden text-[10px] font-medium text-crimson leading-none mt-0.5">
                               Penal
                             </span>
                           ) : row.rateChanged ? (
-                            <span className="print-hidden text-[9px] uppercase tracking-[0.08em] font-semibold text-brass leading-none mt-0.5">
+                            <span className="print-hidden text-[10px] font-medium text-accent leading-none mt-0.5">
                               Reset
                             </span>
                           ) : null}
                         </div>
                       </td>
 
-                      {/* Opening Balance */}
                       <td className={`${cellPad} text-right num text-[13px] text-ink-secondary whitespace-nowrap`}>
                         {formatINR(row.openingBalance)}
                       </td>
 
-                      {/* Editable EMI */}
                       <td className={`${cellPad} text-right whitespace-nowrap`}>
                         <div className="inline-flex items-center justify-end gap-1.5">
                           {isModifiedEMI && (
@@ -272,7 +258,7 @@ export default function ScheduleTable({
                               type="button"
                               onClick={() => onUpdateEMI(actualIndex, baselineEMI)}
                               title={`Restore scheduled EMI (${formatINR(baselineEMI)})`}
-                              className="print-hidden opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-ink-muted hover:text-accent hover:bg-accent-soft transition-all"
+                              className="print-hidden opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-ink-muted hover:text-ink hover:bg-soft-blue transition-all"
                             >
                               <RotateCcwIcon className="w-3 h-3" />
                             </button>
@@ -286,10 +272,10 @@ export default function ScheduleTable({
                               aria-label={`EMI for ${row.month}`}
                               value={row.emi}
                               onChange={(e) => onUpdateEMI(actualIndex, e.target.value)}
-                              className={`num no-spinner w-[86px] pl-4 pr-2 py-1 text-right text-[13px] font-medium rounded-md border transition-all focus:outline-none focus:ring-2 ${
+                              className={`num no-spinner w-[90px] h-8 pl-4 pr-2 text-right text-[13px] font-medium rounded-md border transition-all focus:outline-none focus:ring-2 ${
                                 isModifiedEMI
-                                  ? "border-sky-primary bg-light-blue/70 text-ink focus:border-accent focus:ring-sky-primary/25"
-                                  : "border-line bg-surface/75 hover:border-line-strong hover:bg-surface text-ink focus:border-sky-primary focus:bg-surface focus:ring-sky-primary/25"
+                                  ? "border-sky-primary bg-soft-blue/60 text-ink focus:ring-sky-primary/25"
+                                  : "border-line bg-surface hover:border-line-strong text-ink focus:border-sky-primary focus:ring-sky-primary/20"
                               }`}
                             />
                           </div>
@@ -299,30 +285,30 @@ export default function ScheduleTable({
                         </div>
                       </td>
 
-                      {/* Principal */}
                       <td className={`${cellPad} text-right whitespace-nowrap`}>
                         <div className="inline-flex flex-col items-end">
-                          <span className="num text-[13px] font-medium text-accent">
+                          <span className="num text-[13px] font-medium text-ink">
                             {formatINR(row.principal)}
                           </span>
                           <span className="print-hidden mt-1 h-[2px] w-14 rounded-full bg-surface-alt overflow-hidden">
                             <span
-                              className="block h-full bg-sky-primary rounded-full transition-all duration-300"
-                              style={{ width: `${principalShare}%` }}
+                              className="block h-full rounded-full transition-all duration-300"
+                              style={{
+                                width: `${principalShare}%`,
+                                backgroundColor: "rgb(var(--color-sky-primary))",
+                              }}
                             />
                           </span>
                         </div>
                       </td>
 
-                      {/* Interest */}
-                      <td className={`${cellPad} text-right num text-[13px] text-deep-blue whitespace-nowrap`}>
+                      <td className={`${cellPad} text-right num text-[13px] text-ink-secondary whitespace-nowrap`}>
                         {formatINR(row.interest)}
                       </td>
 
-                      {/* Interest Due */}
                       <td className={`${cellPad} text-right num text-[13px] whitespace-nowrap`}>
                         {row.interestDue > 0 ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-crimson-soft text-crimson font-semibold">
+                          <span className="font-semibold text-crimson">
                             {formatINR(row.interestDue)}
                           </span>
                         ) : (
@@ -330,19 +316,18 @@ export default function ScheduleTable({
                         )}
                       </td>
 
-                      {/* Balance */}
                       <td className={`${cellPad} text-right num text-[13px] text-ink-secondary whitespace-nowrap`}>
                         {formatINR(row.balance)}
                       </td>
 
-                      {/* Total O/S */}
-                      <td className={`${cellPad} text-right num text-[13px] font-semibold whitespace-nowrap ${
-                        row.interestDue > 0 ? "text-crimson" : "text-ink"
-                      }`}>
+                      <td
+                        className={`${cellPad} text-right num text-[13px] font-semibold whitespace-nowrap ${
+                          row.interestDue > 0 ? "text-crimson" : "text-ink"
+                        }`}
+                      >
                         {formatINR(row.totalOS)}
                       </td>
 
-                      {/* Editable Payment Status */}
                       <td className={`${cellPad} text-center whitespace-nowrap`}>
                         <select
                           aria-label={`Payment status for ${row.month}`}
@@ -353,7 +338,7 @@ export default function ScheduleTable({
                           }
                           value={row.status}
                           onChange={(e) => onStatusChange(actualIndex, e.target.value)}
-                          className={`cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-[0.03em] border focus:outline-none focus:ring-2 transition-colors ${
+                          className={`cursor-pointer h-7 px-2.5 rounded-md text-xs font-medium border focus:outline-none focus:ring-2 transition-colors ${
                             STATUS_STYLES[row.status] || STATUS_STYLES.Paid
                           }`}
                         >
@@ -363,7 +348,7 @@ export default function ScheduleTable({
                           <option value="No Payment">No Payment</option>
                         </select>
                         <span
-                          className={`print-cell-text text-[11px] font-semibold ${
+                          className={`print-cell-text text-xs font-semibold ${
                             isOverdue
                               ? "text-crimson"
                               : isPending
@@ -381,35 +366,38 @@ export default function ScheduleTable({
                 })}
               </tbody>
 
-              {/* Totals Footer Row */}
               <tfoot>
-                <tr className="bg-surface-alt border-t-2 border-line-strong text-[12px] font-semibold text-ink">
-                  <td colSpan={4} className="px-4 py-3 text-left uppercase tracking-[0.12em] text-[10px] text-ink-secondary">
-                    Ledger Totals ({filteredSchedule.length} {filteredSchedule.length === 1 ? "Month" : "Months"})
+                <tr className="bg-surface-alt border-t border-line-strong text-[13px] font-semibold text-ink">
+                  <td colSpan={4} className="px-4 py-3.5 text-left text-xs font-semibold text-ink-secondary">
+                    Ledger totals ({filteredSchedule.length} {filteredSchedule.length === 1 ? "month" : "months"})
                   </td>
-                  <td className="px-4 py-3 text-right num whitespace-nowrap">
-                    {formatINR(totals.emi)}
+                  <td className="px-4 py-3.5 text-right num whitespace-nowrap">
+                    {formatINR(statementSummary.totalEMI)}
                   </td>
-                  <td className="px-4 py-3 text-right num text-accent whitespace-nowrap">
-                    {formatINR(totals.principal)}
+                  <td className="px-4 py-3.5 text-right num whitespace-nowrap">
+                    {formatINR(statementSummary.totalPrincipal)}
                   </td>
-                  <td className="px-4 py-3 text-right num text-brass whitespace-nowrap">
-                    {formatINR(totals.interest)}
+                  <td className="px-4 py-3.5 text-right num text-ink-secondary whitespace-nowrap">
+                    {formatINR(statementSummary.totalInterest)}
                   </td>
-                  <td className={`px-4 py-3 text-right num whitespace-nowrap ${
-                    totalOverdue > 0 ? "text-crimson" : "text-ink-muted"
-                  }`}>
-                    {totalOverdue > 0 ? formatINR(totalOverdue) : "—"}
+                  <td
+                    className={`px-4 py-3.5 text-right num whitespace-nowrap ${
+                      closingInterestDue > 0 ? "text-crimson" : "text-ink-muted"
+                    }`}
+                  >
+                    {closingInterestDue > 0 ? formatINR(closingInterestDue) : "—"}
                   </td>
-                  <td className="px-4 py-3 text-right num text-ink-secondary whitespace-nowrap">
-                    {formatINR(lastRow ? lastRow.balance : 0)}
+                  <td className="px-4 py-3.5 text-right num text-ink-secondary whitespace-nowrap">
+                    {formatINR(closingBalance)}
                   </td>
-                  <td className={`px-4 py-3 text-right num whitespace-nowrap ${
-                    totalOverdue > 0 ? "text-crimson" : "text-deep-blue"
-                  }`}>
-                    {formatINR(lastBalance)}
+                  <td
+                    className={`px-4 py-3.5 text-right num whitespace-nowrap ${
+                      closingInterestDue > 0 ? "text-crimson" : "text-ink"
+                    }`}
+                  >
+                    {formatINR(closingTotalOS)}
                   </td>
-                  <td className="px-4 py-3 text-center text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                  <td className="px-4 py-3.5 text-center text-xs font-medium text-ink-muted">
                     Closing
                   </td>
                 </tr>
@@ -417,36 +405,95 @@ export default function ScheduleTable({
             </table>
           </div>
 
-          {/* Closing Balance Statement Footer */}
-          <div className="px-5 sm:px-6 py-5 border-t border-line bg-surface-alt/40 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          {/* On-Screen Closing Summary Bar */}
+          <div className="print-hidden px-6 py-5 border-t border-line bg-surface-subtle flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1">
-              <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-ink-muted">
-                Statement Summary
+              <div className="text-xs font-semibold text-ink">
+                Statement summary
               </div>
-              <p className="text-xs text-ink-secondary max-w-md leading-relaxed">
+              <p className="text-xs text-ink-muted max-w-lg leading-relaxed">
                 All figures rounded to the nearest rupee (INR) using monthly reducing-balance compounding.
-                {totalOverdue > 0
+                {closingInterestDue > 0
                   ? " Unpaid interest carries forward into subsequent installments until settled."
-                  : " Account has zero cumulative interest arrears in the current view."}
+                  : " Zero unpaid interest arrears at statement close."}
               </p>
             </div>
 
             <div className="sm:text-right shrink-0">
-              <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-ink-muted mb-1">
+              <div className="text-xs font-medium text-ink-muted mb-1">
                 Total O/S
               </div>
               <div
-                className={`num text-3xl font-semibold leading-tight ${
-                  totalOverdue > 0 ? "text-crimson" : "text-ink"
+                className={`num text-3xl font-semibold leading-none ${
+                  closingInterestDue > 0 ? "text-crimson" : "text-ink"
                 }`}
               >
-                {formatINR(lastBalance)}
+                {formatINR(closingTotalOS)}
               </div>
-              {totalOverdue > 0 && (
+              {closingInterestDue > 0 && (
                 <div className="mt-1.5 num text-xs font-medium text-crimson">
-                  Balance {formatINR(lastRow ? lastRow.balance : 0)} + Interest Due {formatINR(totalOverdue)}
+                  Balance {formatINR(closingBalance)} + Interest due {formatINR(closingInterestDue)}
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* Print-Only Compact Financial Summary Block (keeps 12-month statements on 1 A4 page) */}
+          <div className="print-only print-summary-block rounded border border-powder-blue bg-surface-subtle px-3 py-2 border-l-[3px] border-l-sky-primary">
+            <div className="text-[6.8pt] font-bold tracking-wide text-ink uppercase mb-1.5">
+              Financial Summary
+            </div>
+            <div className="grid grid-cols-5 gap-3 pb-1.5 border-b border-line">
+              <div>
+                <div className="text-[6.2pt] text-ink-muted leading-tight">Total principal paid</div>
+                <div className="num text-[8.6pt] font-bold text-ink leading-tight mt-0.5">
+                  {formatINR(statementSummary.totalPrincipal)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[6.2pt] text-ink-muted leading-tight">Total interest</div>
+                <div className="num text-[8.6pt] font-bold text-ink leading-tight mt-0.5">
+                  {formatINR(statementSummary.totalInterest)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[6.2pt] text-ink-muted leading-tight">Outstanding principal</div>
+                <div className="num text-[8.6pt] font-bold text-ink leading-tight mt-0.5">
+                  {formatINR(closingBalance)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[6.2pt] text-ink-muted leading-tight">Outstanding interest</div>
+                <div
+                  className={`num text-[8.6pt] font-bold leading-tight mt-0.5 ${
+                    closingInterestDue > 0 ? "text-crimson" : "text-ink"
+                  }`}
+                >
+                  {formatINR(closingInterestDue)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[6.2pt] text-ink-muted leading-tight">Total O/S</div>
+                <div
+                  className={`num text-[9pt] font-bold leading-tight mt-0.5 ${
+                    closingInterestDue > 0 ? "text-crimson" : "text-ink"
+                  }`}
+                >
+                  {formatINR(closingTotalOS)}
+                </div>
+              </div>
+            </div>
+            <div className="pt-1.5 flex items-center justify-between text-[6.8pt] text-ink-secondary">
+              <span className="num">
+                Payment status breakdown: &nbsp;
+                Paid: {statementSummary.paidCount} &nbsp;|&nbsp;
+                Pending: {statementSummary.pendingCount} &nbsp;|&nbsp;
+                Overdue: {statementSummary.overdueCount} &nbsp;|&nbsp;
+                No Payment: {statementSummary.noPaymentCount}
+              </span>
+              <span className="text-ink-muted">
+                Meridian Ledger{statementRef ? ` · Ref ${statementRef}` : ""} · All amounts in INR
+              </span>
             </div>
           </div>
         </>

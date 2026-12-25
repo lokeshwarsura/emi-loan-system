@@ -9,9 +9,12 @@ import ScheduleTable from "./components/ScheduleTable";
 import {
   buildOutstandingHistory,
   buildSchedule,
+  buildStatementReference,
   calculateEMI,
+  computeStatementSummary,
   exportScheduleCSV,
   exportSchedulePDF,
+  exportScheduleXLSX,
   filterSchedule,
   formatRate,
   recalculateScheduleRows,
@@ -448,40 +451,60 @@ export default function App() {
     loanStartDate !== activeParams.loanStartDate ||
     caseType !== activeParams.caseType;
 
+  // VIEW-AWARE EXPORT METADATA (read-only over active calculation engine output)
+  const activeExportRows =
+    activeView === "outstanding" ? outstandingHistory.rows : filteredSchedule;
+
+  const activeStatementSummary = useMemo(
+    () => computeStatementSummary(activeExportRows),
+    [activeExportRows]
+  );
+
+  const statementRef = useMemo(
+    () =>
+      buildStatementReference({
+        loanCategory: activeParams.loanCategory,
+        startMonth: activeParams.startMonth,
+        tenure: activeParams.tenure,
+        viewType: activeView,
+      }),
+    [activeParams.loanCategory, activeParams.startMonth, activeParams.tenure, activeView]
+  );
+
   // EXPORTS (export active view's underlying dataset cleanly)
+  const canExport = activeExportRows.length > 0;
+  const buildExportMeta = () => ({
+    viewType: activeView,
+    loanCategory: activeParams.loanCategory,
+    categoryLabel: activePolicy.categoryLabel,
+    subcategoryLabel: activePolicy.subcategoryLabel,
+    caseType: activeParams.caseType,
+    loanAmount: activeParams.loanAmount,
+    applicationDate: activeParams.applicationDate,
+    loanStartDate: activeParams.loanStartDate,
+    startMonth: activeParams.startMonth,
+    tenure: activeParams.tenure,
+    interestRate: activeParams.interestRate,
+    originalEMI,
+    rateSummaryLabel: rateSummary.label,
+    statementRef,
+  });
   const handlePrint = () => window.print();
   const handleExportCSV = () => {
-    if (activeView === "outstanding") {
-      exportScheduleCSV(outstandingHistory.rows, "outstanding_statement.csv");
-    } else {
-      exportScheduleCSV(filteredSchedule, "loan_schedule.csv");
-    }
+    if (!canExport) return;
+    exportScheduleCSV(activeExportRows, buildExportMeta());
+  };
+  const handleExportXLSX = () => {
+    if (!canExport) return;
+    exportScheduleXLSX(activeExportRows, buildExportMeta());
   };
   const handleExportPDF = () => {
-    const exportRows =
-      activeView === "outstanding" ? outstandingHistory.rows : filteredSchedule;
-    const exportOverdue =
-      activeView === "outstanding"
-        ? outstandingHistory.rows.reduce((s, r) => s + (Number(r.interestDue) || 0), 0)
-        : totalOverdue;
-    const exportLastBalance =
-      exportRows.length > 0 ? exportRows[exportRows.length - 1].totalOS : 0;
-
+    if (!canExport) return;
     exportSchedulePDF({
-      filteredSchedule: exportRows,
-      loanAmount,
-      interestRate,
-      tenure,
-      startMonth,
-      originalEMI,
-      totalOverdue: exportOverdue,
-      lastBalance: exportLastBalance,
+      filteredSchedule: activeExportRows,
+      ...buildExportMeta(),
       autoPeriodicRate: activeParams.autoPeriodicRate,
-      rateSummaryLabel: rateSummary.label,
       classificationLabel: activePolicy.classificationLabel,
-      caseType: activeParams.caseType,
-      applicationDate: activeParams.applicationDate,
-      loanStartDate: activeParams.loanStartDate,
       policyBadgeLabel: activePolicy.badgeLabel,
     });
   };
@@ -492,14 +515,17 @@ export default function App() {
         totalOverdue={totalOverdue}
         isPenal={activePolicy.isPenal}
         hasSchedule={schedule.length > 0}
+        canExport={canExport}
+        activeView={activeView}
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((d) => !d)}
         onPrint={handlePrint}
         onExportCSV={handleExportCSV}
+        onExportXLSX={handleExportXLSX}
         onExportPDF={handleExportPDF}
       />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <KpiStrip
           loanAmount={loanAmount}
           interestRate={interestRate}
@@ -516,10 +542,13 @@ export default function App() {
           lastBalance={lastBalance}
           scheduleCount={schedule.length}
           filteredCount={filteredSchedule.length}
+          activeView={activeView}
+          statementRef={statementRef}
+          exportSummary={activeStatementSummary}
         />
 
-        {/* Balanced Origination & Analytics Grid (flush equal-height columns) */}
-        <div className="print-hidden grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 lg:items-stretch">
+        {/* Unified Architectural Split Panel (Parameters Rail + Amortization Stage) */}
+        <div className="print-hidden sheet rounded-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-line mb-8">
           <div className="lg:col-span-4">
             <LoanForm
               loanAmount={loanAmount}
@@ -555,12 +584,12 @@ export default function App() {
           </div>
         </div>
 
-        {/* User-Selectable Table View Switcher (Full-Width 50/50 Flex Control) */}
+        {/* Full-Width Selective Glass View Selector */}
         <div className="print-hidden mb-6 w-full flex flex-col items-center justify-center gap-2">
           <div
             role="tablist"
             aria-label="Statement view selector"
-            className="flex flex-col sm:flex-row w-full justify-center items-stretch sm:h-[56px] rounded-[12px] bg-surface border border-[#E1EDF7] dark:border-line shadow-ledger p-1 gap-1"
+            className="flex flex-col sm:flex-row w-full justify-center items-stretch sm:h-[56px] rounded-[12px] glass-card p-1 gap-1"
           >
             <button
               type="button"
@@ -569,13 +598,13 @@ export default function App() {
               onClick={() => setActiveView("scheduler")}
               className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-all ${
                 activeView === "scheduler"
-                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue/80 shadow-sm"
+                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue"
                   : "text-ink-muted font-medium border border-transparent hover:text-ink hover:bg-light-blue/70"
               }`}
             >
               <span>EMI Scheduler</span>
               <span
-                className={`num text-xs font-medium px-2 py-0.5 rounded-full ${
+                className={`num text-xs font-medium px-2 py-0.5 rounded-md ${
                   activeView === "scheduler"
                     ? "bg-surface text-ink border border-line"
                     : "bg-surface-alt text-ink-muted"
@@ -591,13 +620,13 @@ export default function App() {
               onClick={() => setActiveView("outstanding")}
               className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-all ${
                 activeView === "outstanding"
-                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue/80 shadow-sm"
+                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue"
                   : "text-ink-muted font-medium border border-transparent hover:text-ink hover:bg-light-blue/70"
               }`}
             >
               <span>Outstanding Statement</span>
               <span
-                className={`num text-xs font-medium px-2 py-0.5 rounded-full ${
+                className={`num text-xs font-medium px-2 py-0.5 rounded-md ${
                   activeView === "outstanding"
                     ? "bg-surface text-ink border border-line"
                     : "bg-surface-alt text-ink-muted"
@@ -607,14 +636,10 @@ export default function App() {
               </span>
             </button>
           </div>
-
-          <span className="text-xs text-ink-muted text-center">
-            Switching views preserves all edited EMIs, filters, and payment statuses.
-          </span>
         </div>
 
         {activeView === "scheduler" ? (
-          <>
+          <div className="print-table-wrap sheet rounded-xl overflow-hidden">
             <FilterBar
               schedule={schedule}
               filteredSchedule={filteredSchedule}
@@ -637,27 +662,28 @@ export default function App() {
               schedule={schedule}
               filteredSchedule={filteredSchedule}
               originalEMI={originalEMI}
-              totalOverdue={totalOverdue}
               lastBalance={lastBalance}
               policy={activePolicy}
               manualStatuses={manualStatuses}
+              statementRef={statementRef}
               onUpdateEMI={updateEMI}
               onStatusChange={handleStatusChange}
               onResetFilters={resetAllFilters}
               onGenerate={generateSchedule}
             />
-          </>
+          </div>
         ) : (
           <OutstandingHistory
             history={outstandingHistory}
             manualStatuses={manualStatuses}
+            statementRef={statementRef}
             onRecordPayment={handleRecordPayment}
           />
         )}
       </main>
 
-      <footer className="print-hidden mt-8 glass-header">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
+      <footer className="print-hidden mt-10 border-t border-line bg-surface/80">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
           <span>Meridian Ledger · Precision Reducing-Balance EMI Servicing</span>
           <span className="num">Currency: INR (₹) · Monthly Compounding</span>
         </div>
