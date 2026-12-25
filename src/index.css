@@ -2,28 +2,233 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer utilities {
-  @keyframes blob {
-    0% {
-      transform: translate(0px, 0px) scale(1);
-    }
-    33% {
-      transform: translate(40px, -60px) scale(1.15);
-    }
-    66% {
-      transform: translate(-30px, 30px) scale(0.9);
-    }
-    100% {
-      transform: translate(0px, 0px) scale(1);
-    }
+:root {
+  /* Paper Ledger — Swiss Private Banking Light Theme */
+  --color-canvas: 245 242 236;          /* #F5F2EC warm alabaster */
+  --color-surface: 255 254 251;         /* #FFFEFB crisp archival paper */
+  --color-surface-alt: 240 236 228;     /* #F0ECE4 tinted ledger band */
+  --color-surface-elevated: 255 255 255;
+  --color-ink: 18 24 32;                /* #121820 obsidian ink */
+  --color-ink-secondary: 62 71 84;      /* #3E4754 slate graphite */
+  --color-ink-muted: 108 116 128;       /* #6C7480 muted stone */
+  --color-line: 221 216 206;            /* #DDD8CE hairline rule */
+  --color-line-strong: 188 181 168;     /* #BCB5A8 emphasized rule */
+  --color-accent: 14 77 69;             /* #0E4D45 banker's forest */
+  --color-accent-hover: 10 60 54;       /* #0A3C36 deep pine */
+  --color-accent-soft: 227 240 236;     /* #E3F0EC pale celadon */
+  --color-brass: 168 113 38;            /* #A87126 burnished brass */
+  --color-brass-soft: 250 241 224;      /* #FAF1E0 warm vellum */
+  --color-crimson: 164 38 57;           /* #A42639 oxblood arrears */
+  --color-crimson-soft: 251 236 238;    /* #FBECEE blush tint */
+}
+
+.dark {
+  /* Obsidian Desk — Dark Precision Financial Theme */
+  --color-canvas: 12 16 21;             /* #0C1015 deep slate night */
+  --color-surface: 18 24 31;            /* #12181F carbon ledger */
+  --color-surface-alt: 24 31 40;        /* #181F28 elevated band */
+  --color-surface-elevated: 29 38 48;
+  --color-ink: 237 234 227;             /* #EDEAE3 warm ivory text */
+  --color-ink-secondary: 180 187 196;   /* #B4BBC4 crisp silver */
+  --color-ink-muted: 123 133 145;       /* #7B8591 cool ash */
+  --color-line: 40 49 60;               /* #28313C subtle steel rule */
+  --color-line-strong: 62 74 89;        /* #3E4A59 firm rule */
+  --color-accent: 49 163 144;           /* #31A390 luminous emerald */
+  --color-accent-hover: 69 186 166;
+  --color-accent-soft: 20 50 47;        /* #14322F deep spruce wash */
+  --color-brass: 222 166 84;            /* #DEA654 brushed gold */
+  --color-brass-soft: 52 40 20;         /* #342814 amber wash */
+  --color-crimson: 232 98 116;          /* #E86274 bright rosewood */
+  --color-crimson-soft: 58 24 30;       /* #3A181E oxblood wash */
+}
+
+@layer base {
+  html {
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    background-color: rgb(var(--color-canvas));
+    color: rgb(var(--color-ink));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
   }
-  .animate-blob {
-    animation: blob 15s infinite alternate ease-in-out;
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: rgb(var(--color-canvas));
+    background-image:
+      linear-gradient(to right, rgb(var(--color-line) / 0.28) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--color-line) / 0.22) 1px, transparent 1px);
+    background-size: 64px 64px;
+    background-position: -1px -1px;
+    transition: background-color 220ms ease, color 220ms ease;
   }
-  .animation-delay-2000 {
-    animation-delay: 2.5s;
+
+  /* Subtle top edge paper wash so grid fades organically */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 90% 45% at 50% 0%,
+      rgb(var(--color-accent) / 0.055),
+      transparent 70%
+    );
+    z-index: 0;
   }
-  .animation-delay-4000 {
-    animation-delay: 5s;
+
+  .num {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
   }
+
+  /* Remove native spinners from numeric inputs for crisp ledger alignment */
+  input[type="number"].no-spinner::-webkit-outer-spin-button,
+  input[type="number"].no-spinner::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"].no-spinner {
+    -moz-appearance: textfield;
+  }
+}
+
+/* Custom sleek scrollbars */
+.ledger-scroll::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+.ledger-scroll::-webkit-scrollbar-track {
+  background: rgb(var(--color-surface-alt) / 0.7);
+}
+.ledger-scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--color-line-strong));
+  border-radius: 9999px;
+}
+.ledger-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--color-ink-muted));
+}
+
+/* Crisp subtle motion choreography */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stagger-1 { animation-delay: 50ms; }
+.stagger-2 { animation-delay: 110ms; }
+.stagger-3 { animation-delay: 170ms; }
+.stagger-4 { animation-delay: 230ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
+  }
+}
+
+/* Subtle pulsing dot for overdue indicator */
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70%, 100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+.pulse-ring {
+  animation: pulseRing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* Institutional Print Statement Layout */
+@media print {
+  @page {
+    size: landscape;
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  .dark,
+  .dark body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #111827 !important;
+    --color-canvas: 255 255 255;
+    --color-surface: 255 255 255;
+    --color-surface-alt: 245 245 245;
+    --color-ink: 17 24 39;
+    --color-ink-secondary: 55 65 81;
+    --color-ink-muted: 107 114 128;
+    --color-line: 209 213 219;
+    --color-line-strong: 156 163 175;
+    --color-accent: 14 77 69;
+    --color-brass: 146 64 14;
+    --color-crimson: 153 27 27;
+  }
+
+  body::before {
+    display: none !important;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-panel {
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+  }
+
+  .print-table-wrap {
+    overflow: visible !important;
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+  }
+
+  .print-table thead th {
+    position: static !important;
+    background: #f3f4f6 !important;
+    color: #111827 !important;
+    border-bottom: 1.5px solid #111827 !important;
+  }
+
+  .print-table tr {
+    break-inside: avoid;
+  }
+
+  .print-table input,
+  .print-table select {
+    display: none !important;
+  }
+
+  .print-cell-text {
+    display: inline !important;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+.print-cell-text {
+  display: none;
 }
