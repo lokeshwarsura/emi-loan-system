@@ -32,9 +32,25 @@ export default function KpiStrip({
   const isOutstandingView = activeView === "outstanding";
   const isFiltered = scheduleCount > 0 && filteredCount < scheduleCount;
   const principalNum = Number(loanAmount) || 0;
+  // Single source of truth: closing row of active statement (Balance + Interest Due = Total O/S)
+  const displayClosingBalance = exportSummary
+    ? exportSummary.closingBalance
+    : lastBalance;
+  const displayInterestDue = exportSummary
+    ? exportSummary.closingInterestDue
+    : totalOverdue;
+  const displayTotalOS = exportSummary
+    ? exportSummary.closingTotalOS
+    : lastBalance;
   const paidProgress =
     principalNum > 0
-      ? Math.max(0, Math.min(100, Math.round(((principalNum - lastBalance) / principalNum) * 100)))
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(((principalNum - displayClosingBalance) / principalNum) * 100)
+          )
+        )
       : 0;
 
   const statementDate = new Date().toLocaleDateString("en-IN", {
@@ -48,8 +64,6 @@ export default function KpiStrip({
     : autoPeriodicRate
     ? rateSummaryLabel || formatRate(interestRate)
     : `${interestRate || 0}%`;
-  const printTotalOS = exportSummary ? exportSummary.closingTotalOS : lastBalance;
-  const printInterestDue = exportSummary ? exportSummary.closingInterestDue : 0;
   const printRowCount = exportSummary ? exportSummary.rowCount : filteredCount;
 
   const kpis = [
@@ -67,10 +81,10 @@ export default function KpiStrip({
     },
     {
       label: "Interest due",
-      value: formatINR(totalOverdue),
-      sub: totalOverdue > 0 ? "Cumulative arrears" : "No arrears",
-      tone: totalOverdue > 0 ? "crimson" : "muted",
-      alert: totalOverdue > 0,
+      value: formatINR(displayInterestDue),
+      sub: displayInterestDue > 0 ? "Closing arrears" : "No arrears",
+      tone: displayInterestDue > 0 ? "crimson" : "muted",
+      alert: displayInterestDue > 0,
     },
     {
       label: "Interest rate",
@@ -95,9 +109,12 @@ export default function KpiStrip({
     },
     {
       label: "Outstanding",
-      value: formatINR(lastBalance),
-      sub: isFiltered ? `Filtered (${filteredCount}/${scheduleCount})` : "Closing total O/S",
-      tone: "default",
+      value: formatINR(displayTotalOS),
+      sub:
+        !isOutstandingView && isFiltered
+          ? `Filtered (${filteredCount}/${scheduleCount})`
+          : "Closing total O/S",
+      tone: displayInterestDue > 0 ? "crimson" : "default",
     },
   ];
 
@@ -146,7 +163,7 @@ export default function KpiStrip({
             {customerDetails.length > 0 && (
               <div className="mt-2 rounded border border-powder-blue bg-surface-subtle px-2.5 py-1.5 border-l-[3px] border-l-sky-primary">
                 <div className="text-[6.2pt] font-bold tracking-wider text-ink-muted uppercase mb-1">
-                  Customer Information
+                  Member Details
                 </div>
                 <div className="grid grid-cols-3 gap-x-4 gap-y-1">
                   {customerDetails.map((detail) => (
@@ -203,7 +220,7 @@ export default function KpiStrip({
               </div>
               <div
                 className={`grid divide-x divide-line ${
-                  applicationDateEnabled ? "grid-cols-4" : "grid-cols-3"
+                  applicationDateEnabled ? "grid-cols-3" : "grid-cols-2"
                 }`}
               >
                 {applicationDateEnabled && (
@@ -224,16 +241,6 @@ export default function KpiStrip({
                   <div className="text-[5.8pt] text-ink-muted leading-tight">Base monthly EMI</div>
                   <div className="num text-[7.2pt] font-semibold text-ink leading-tight mt-0.5 break-words">
                     {formatINR(originalEMI)}
-                  </div>
-                </div>
-                <div className="px-1.5 py-1 min-w-0">
-                  <div className="text-[5.8pt] text-ink-muted leading-tight">Total O/S</div>
-                  <div
-                    className={`num text-[7.2pt] font-semibold leading-tight mt-0.5 break-words ${
-                      printInterestDue > 0 ? "text-crimson" : "text-indigo"
-                    }`}
-                  >
-                    {formatINR(printTotalOS)}
                   </div>
                 </div>
               </div>
@@ -267,7 +274,7 @@ export default function KpiStrip({
                       Penal · 11.00% flat
                     </span>
                   )}
-                  {isFiltered && (
+                  {!isOutstandingView && isFiltered && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-soft-blue text-indigo border border-powder-blue text-[11px] font-medium">
                       Filtered: {filteredCount} of {scheduleCount}
                     </span>
@@ -285,14 +292,16 @@ export default function KpiStrip({
               <div className="shrink-0 lg:text-right min-w-[230px]">
                 <div className="flex items-center lg:justify-end gap-1.5 text-xs font-medium text-ink-muted mb-1">
                   <span>Total outstanding</span>
-                  {isFiltered && <span className="text-ink-secondary">(filtered)</span>}
+                  {!isOutstandingView && isFiltered && (
+                    <span className="text-ink-secondary">(filtered)</span>
+                  )}
                 </div>
                 <div
                   className={`num text-3xl sm:text-[32px] font-semibold leading-none ${
-                    totalOverdue > 0 ? "text-crimson" : "text-indigo"
+                    displayInterestDue > 0 ? "text-crimson" : "text-indigo"
                   }`}
                 >
-                  {formatINR(lastBalance)}
+                  {formatINR(displayTotalOS)}
                 </div>
                 <div className="mt-2.5 w-full lg:w-52 lg:ml-auto space-y-1">
                   <div className="flex items-center justify-between gap-4 text-xs text-ink-muted num">
@@ -302,7 +311,7 @@ export default function KpiStrip({
                   <div className="h-[4px] w-full rounded-full bg-soft-blue overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ease-out ${
-                        totalOverdue > 0 ? "bg-crimson" : "bg-royal"
+                        displayInterestDue > 0 ? "bg-crimson" : "bg-royal"
                       }`}
                       style={{ width: `${paidProgress}%` }}
                     />

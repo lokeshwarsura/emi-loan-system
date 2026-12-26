@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { computeStatementSummary, formatINR, formatRate } from "../utils/loanMath";
 import { AlertDotIcon, RotateCcwIcon } from "./Icons";
+import PrintFinancialSummary from "./PrintFinancialSummary";
 
 const STATUS_STYLES = {
   Paid: "bg-paid-soft text-paid border-paid-line focus:border-paid focus:ring-paid/20",
@@ -31,7 +32,7 @@ export default function ScheduleTable({
   const cellPad = compact ? "px-4 py-2.5" : "px-4 py-3.5";
   const closingInterestDue = statementSummary.closingInterestDue;
   const closingBalance = statementSummary.closingBalance;
-  const closingTotalOS = statementSummary.closingTotalOS || lastBalance;
+  const closingTotalOS = statementSummary.closingTotalOS ?? lastBalance;
 
   return (
     <section className="bg-surface">
@@ -138,7 +139,7 @@ export default function ScheduleTable({
                   </th>
                   <th
                     title="Unpaid or carried-forward interest arrears included in Total O/S (Balance + Interest due)"
-                    className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap"
+                    className="print-hidden sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap"
                   >
                     Interest due
                   </th>
@@ -309,7 +310,7 @@ export default function ScheduleTable({
                       </td>
 
                       <td
-                        className={`${cellPad} text-right num text-[13px] whitespace-nowrap ${
+                        className={`print-hidden ${cellPad} text-right num text-[13px] whitespace-nowrap ${
                           row.interestDue > 0 ? "bg-crimson-soft/30" : ""
                         }`}
                       >
@@ -411,7 +412,7 @@ export default function ScheduleTable({
                   </td>
                   <td
                     title="Closing unpaid interest due included in Total O/S"
-                    className={`px-4 py-3.5 text-right num whitespace-nowrap ${
+                    className={`print-hidden px-4 py-3.5 text-right num whitespace-nowrap ${
                       closingInterestDue > 0 ? "text-crimson" : "text-ink-muted"
                     }`}
                   >
@@ -468,58 +469,11 @@ export default function ScheduleTable({
             </div>
           </div>
 
-          {/* Print-Only Financial Summary (exactly five engine-driven fields) */}
-          <div className="print-only print-summary-block rounded border border-powder-blue bg-surface-subtle px-3 py-2 border-l-[3px] border-l-royal">
-            <div className="text-[6.6pt] font-bold tracking-wider text-indigo uppercase mb-1.5">
-              FINANCIAL SUMMARY
-            </div>
-            <div className="grid grid-cols-5 gap-2.5">
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total EMI Amount
-                </div>
-                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.totalEMI)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Principal Amount Paid
-                </div>
-                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.totalPrincipal)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Interest Paid
-                </div>
-                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.totalInterestPaid)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Interest Due
-                </div>
-                <div
-                  className={`num text-[8.2pt] font-bold leading-tight mt-0.5 ${
-                    closingInterestDue > 0 ? "text-crimson" : "text-ink"
-                  }`}
-                >
-                  {formatINR(closingInterestDue)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Outstanding Balance
-                </div>
-                <div className="num text-[8.2pt] font-bold text-indigo leading-tight mt-0.5">
-                  {formatINR(closingBalance)}
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Print-Only Financial Summary (exactly six engine-driven fields; no Interest Due) */}
+          <PrintFinancialSummary
+            rows={filteredSchedule}
+            summary={statementSummary}
+          />
         </>
       )}
     </section>

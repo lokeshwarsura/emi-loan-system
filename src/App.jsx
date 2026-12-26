@@ -8,6 +8,8 @@ import KpiStrip from "./components/KpiStrip";
 import LoanForm from "./components/LoanForm";
 import OutstandingHistory from "./components/OutstandingHistory";
 import PinScreen from "./components/PinScreen";
+import PrintFinancialSummary from "./components/PrintFinancialSummary";
+import RevisedEmiDetails from "./components/RevisedEmiDetails";
 import ScheduleTable from "./components/ScheduleTable";
 import { getInactivityTimeoutMs } from "./utils/pinAccess";
 import {
@@ -34,8 +36,8 @@ const DEFAULT_LOAN = {
   tenure: 12,
   startMonth: "2025-01-01",
   autoPeriodicRate: true,
-  loanCategory: "HOUSE",
-  loanSubcategory: "HOUSE_CONSTRUCTION",
+  loanCategory: "PERSONAL",
+  loanSubcategory: getDefaultSubcategory("PERSONAL"),
   applicationDateEnabled: true,
   applicationDate: "2025-01-01",
   loanStartDate: "2025-01-01",
@@ -210,8 +212,8 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
   const [schedule, setSchedule] = useState(initialData.schedule);
   const [originalEMI, setOriginalEMI] = useState(initialData.emi);
 
-  // VIEW SWITCHER ("scheduler" | "outstanding") — preserves all state & edits
-  const [activeView, setActiveView] = useState("scheduler");
+  // VIEW SWITCHER ("outstanding" | "scheduler") — Outstanding Statement is default; preserves all state & edits
+  const [activeView, setActiveView] = useState("outstanding");
 
   // MANUALLY MODIFIED PAYMENT STATUSES (persisted across view switches & regenerations)
   const [manualStatuses, setManualStatuses] = useState({});
@@ -226,6 +228,12 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
   // CHANGE PIN DIALOG & TRANSIENT CONFIRMATION TOAST
   const [showChangePinModal, setShowChangePinModal] = useState(false);
   const [pinNotice, setPinNotice] = useState("");
+
+  // REVISED EMI DETAILS (toggleable standalone section; never modifies existing EMI schedule)
+  const [revisedEmiEnabled, setRevisedEmiEnabled] = useState(false);
+  const [revisedInstalments, setRevisedInstalments] = useState("");
+  const [revisedEffectiveMonth, setRevisedEffectiveMonth] = useState("");
+  const [revisedPaidOn, setRevisedPaidOn] = useState("");
 
   useEffect(() => {
     if (!pinNotice) return;
@@ -308,12 +316,12 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     });
   };
 
-  // RECALCULATE WRAPPER (preserves exact algorithm with active schedule policy)
+  // RECALCULATE WRAPPER (preserves exact algorithm with active schedule parameters & policy)
   const recalculateSchedule = (updated) => {
     const recalculated = recalculateScheduleRows(
       updated,
-      loanAmount,
-      interestRate,
+      activeParams.loanAmount,
+      activeParams.interestRate,
       {
         autoPeriodicRate: activeParams.autoPeriodicRate,
         resolveRate: activePolicy.resolveRate,
@@ -372,18 +380,23 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     handleStatusChange(idx, status);
   };
 
-  // UPDATE EMI FROM OUTSTANDING STATEMENT (preserves existing payment status verbatim)
+  // UPDATE EMI FROM OUTSTANDING STATEMENT
+  // - Saving ₹0 automatically marks the installment as "No Payment" (unpaid).
+  // - Saving a positive amount preserves the existing payment status unchanged.
   const handleUpdateOutstandingEMI = (ym, newEMIValue) => {
     const emiValue = Number(newEMIValue);
-    if (!Number.isFinite(emiValue) || emiValue <= 0) return;
+    if (!Number.isFinite(emiValue) || emiValue < 0) return;
 
     const idx = schedule.findIndex(
       (row) => row.emiDate && row.emiDate.slice(0, 7) === ym
     );
     if (idx !== -1) {
-      const updated = schedule.map((row, i) =>
-        i === idx ? { ...row, emi: emiValue } : row
-      );
+      const updated = schedule.map((row, i) => {
+        if (i !== idx) return row;
+        return emiValue === 0
+          ? { ...row, emi: 0, status: "No Payment" }
+          : { ...row, emi: emiValue };
+      });
       const recalculated = recalculateScheduleRows(
         updated,
         activeParams.loanAmount,
@@ -394,10 +407,13 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
         }
       );
       setSchedule(recalculated);
+      if (emiValue === 0) {
+        setManualStatuses((prev) => ({ ...prev, [ym]: "No Payment" }));
+      }
       return;
     }
 
-    // Post-tenure month not in schedule: persist override without changing status
+    // Post-tenure month not in schedule: persist override (status stays No Payment)
     setOutstandingEMIOverrides((prev) => ({ ...prev, [ym]: emiValue }));
   };
 
@@ -567,7 +583,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     (applicationDateEnabled && applicationDate !== activeParams.applicationDate) ||
     caseType !== activeParams.caseType;
 
-  // VIEW-AWARE EXPORT METADATA (read-only over active calculation engine output)
+  // VIEW-AWARE EXPORT METADATA (single source of truth over active engine output)
   const activeExportRows =
     activeView === "outstanding" ? outstandingHistory.rows : filteredSchedule;
 
@@ -575,6 +591,30 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     () => computeStatementSummary(activeExportRows),
     [activeExportRows]
   );
+
+  // Authoritative closing figures from the final chronological row of the active view
+  const activeClosingTotalOS = activeStatementSummary.closingTotalOS;
+  const activeClosingInterestDue = activeStatementSummary.closingInterestDue;
+
+  // Numeric applicable ROI for the active closing balance (feeds existing calculateEMI verbatim)
+  const applicableRoiRate = useMemo(() => {
+    if (activePolicy.isPenal) return Number(activePolicy.fixedRate);
+    if (activePolicy.isFixedByPolicy) return Number(activePolicy.fixedRate);
+    if (!activeParams.autoPeriodicRate) return Number(activeParams.interestRate);
+    if (activeExportRows.length > 0) {
+      const closingRowRate = Number(
+        activeExportRows[activeExportRows.length - 1].interestRate
+      );
+      if (Number.isFinite(closingRowRate)) return closingRowRate;
+    }
+    return Number(
+      activePolicy.resolveRate(activeParams.startMonth, activeParams.interestRate)
+    );
+  }, [activePolicy, activeParams, activeExportRows]);
+
+  const applicableRoiLabel = Number.isFinite(applicableRoiRate)
+    ? formatRate(applicableRoiRate)
+    : "—";
 
   const statementRef = useMemo(
     () =>
@@ -641,7 +681,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
   return (
     <div className="relative z-10 min-h-screen flex flex-col">
       <Header
-        totalOverdue={totalOverdue}
+        totalOverdue={activeClosingInterestDue}
         isPenal={activePolicy.isPenal}
         hasSchedule={schedule.length > 0}
         canExport={canExport}
@@ -697,19 +737,19 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
         {/* Print-only letterhead, Customer Info & Loan Summary stay at top of Page 1 */}
         <KpiStrip
           section="printHeader"
-          loanAmount={loanAmount}
-          interestRate={interestRate}
+          loanAmount={activeParams.loanAmount}
+          interestRate={activeParams.interestRate}
           autoPeriodicRate={activeParams.autoPeriodicRate}
           rateSummaryLabel={rateSummary.label}
           rateSummarySub={rateSummary.sub}
           policy={activePolicy}
           applicationDateEnabled={applicationDateEnabled}
           applicationDate={applicationDateEnabled ? applicationDate : ""}
-          tenure={tenure}
-          startMonth={startMonth}
+          tenure={activeParams.tenure}
+          startMonth={activeParams.startMonth}
           originalEMI={originalEMI}
-          totalOverdue={totalOverdue}
-          lastBalance={lastBalance}
+          totalOverdue={activeClosingInterestDue}
+          lastBalance={activeClosingTotalOS}
           scheduleCount={schedule.length}
           filteredCount={filteredSchedule.length}
           activeView={activeView}
@@ -728,45 +768,41 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
             <button
               type="button"
               role="tab"
-              aria-selected={activeView === "scheduler"}
-              onClick={() => setActiveView("scheduler")}
-              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-colors ${
-                activeView === "scheduler"
+              aria-selected={activeView === "outstanding"}
+              onClick={() => setActiveView("outstanding")}
+              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-colors ${activeView === "outstanding"
                   ? "bg-royal text-white font-semibold border border-royal shadow-sm"
                   : "text-ink-muted font-medium border border-transparent hover:text-indigo hover:bg-soft-blue"
-              }`}
+                }`}
             >
-              <span>EMI Scheduler</span>
+              <span>Outstanding Statement</span>
               <span
-                className={`num text-xs font-medium px-2 py-0.5 rounded-md ${
-                  activeView === "scheduler"
+                className={`num text-xs font-medium px-2 py-0.5 rounded-md ${activeView === "outstanding"
                     ? "bg-white/20 text-white"
                     : "bg-surface-alt text-ink-muted"
-                }`}
+                  }`}
               >
-                {filteredSchedule.length}
+                {outstandingHistory.rows.length}
               </span>
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={activeView === "outstanding"}
-              onClick={() => setActiveView("outstanding")}
-              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-colors ${
-                activeView === "outstanding"
+              aria-selected={activeView === "scheduler"}
+              onClick={() => setActiveView("scheduler")}
+              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-colors ${activeView === "scheduler"
                   ? "bg-royal text-white font-semibold border border-royal shadow-sm"
                   : "text-ink-muted font-medium border border-transparent hover:text-indigo hover:bg-soft-blue"
-              }`}
+                }`}
             >
-              <span>Outstanding Statement</span>
+              <span>EMI Scheduler</span>
               <span
-                className={`num text-xs font-medium px-2 py-0.5 rounded-md ${
-                  activeView === "outstanding"
+                className={`num text-xs font-medium px-2 py-0.5 rounded-md ${activeView === "scheduler"
                     ? "bg-white/20 text-white"
                     : "bg-surface-alt text-ink-muted"
-                }`}
+                  }`}
               >
-                {outstandingHistory.rows.length}
+                {filteredSchedule.length}
               </span>
             </button>
           </div>
@@ -807,36 +843,38 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
             />
           </div>
         ) : (
-          <OutstandingHistory
-            history={outstandingHistory}
-            manualStatuses={manualStatuses}
-            statementRef={statementRef}
-            onRecordPayment={handleRecordPayment}
-            onUpdateEMI={handleUpdateOutstandingEMI}
-          />
+          <>
+            <OutstandingHistory
+              history={outstandingHistory}
+              manualStatuses={manualStatuses}
+              statementRef={statementRef}
+              onRecordPayment={handleRecordPayment}
+              onUpdateEMI={handleUpdateOutstandingEMI}
+            />
+            {outstandingHistory.rows.length > 0 && (
+              <PrintFinancialSummary
+                rows={outstandingHistory.rows}
+                summary={activeStatementSummary}
+                showOnScreen
+              />
+            )}
+          </>
         )}
 
-        {/* Statement Overview Footer (bottom of screen & end of final printed page only) */}
-        <KpiStrip
-          section="overview"
-          loanAmount={loanAmount}
-          interestRate={interestRate}
-          autoPeriodicRate={activeParams.autoPeriodicRate}
-          rateSummaryLabel={rateSummary.label}
-          rateSummarySub={rateSummary.sub}
-          policy={activePolicy}
-          applicationDate={effectiveActiveAppDate}
-          tenure={tenure}
-          startMonth={startMonth}
-          originalEMI={originalEMI}
-          totalOverdue={totalOverdue}
-          lastBalance={lastBalance}
-          scheduleCount={schedule.length}
-          filteredCount={filteredSchedule.length}
-          activeView={activeView}
-          statementRef={statementRef}
-          exportSummary={activeStatementSummary}
-          customerDetails={printCustomerDetails}
+        {/* Revised EMI Details (replaces Statement Overview; toggleable, excluded from print when disabled) */}
+        <RevisedEmiDetails
+          enabled={revisedEmiEnabled}
+          onToggle={() => setRevisedEmiEnabled((prev) => !prev)}
+          totalOutstandingBalance={activeClosingTotalOS}
+          roiRate={applicableRoiRate}
+          roiLabel={applicableRoiLabel}
+          loanDetailsRoiLabel={rateSummary.label}
+          instalments={revisedInstalments}
+          setInstalments={setRevisedInstalments}
+          effectiveMonth={revisedEffectiveMonth}
+          setEffectiveMonth={setRevisedEffectiveMonth}
+          paidOn={revisedPaidOn}
+          setPaidOn={setRevisedPaidOn}
         />
       </main>
 

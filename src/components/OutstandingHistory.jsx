@@ -37,7 +37,7 @@ export default function OutstandingHistory({
   const startEditingEMI = (row) => {
     if (typeof onUpdateEMI !== "function" || row.source === "closed") return;
     setEditingYM(row.ym);
-    setEditValue(row.emi > 0 ? String(row.emi) : "");
+    setEditValue(String(row.emi ?? 0));
     setEditError("");
     window.requestAnimationFrame(() => {
       if (emiInputRef.current) {
@@ -56,12 +56,16 @@ export default function OutstandingHistory({
   const saveEditingEMI = (row) => {
     const trimmed = editValue.trim();
     if (!trimmed) {
-      setEditError("Enter a valid positive amount.");
+      setEditError("Enter a valid amount (₹0 or greater).");
+      return;
+    }
+    if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+      setEditError("Enter ₹0 or a valid positive number.");
       return;
     }
     const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setEditError("Amount must be greater than ₹0.");
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setEditError("Enter ₹0 or a valid positive number.");
       return;
     }
     onUpdateEMI(row.ym, parsed);
@@ -84,17 +88,15 @@ export default function OutstandingHistory({
   );
 
   const summary = useMemo(() => {
-    const paidMonths = statementSummary.paidCount;
     const pendingOrUnpaidMonths =
       statementSummary.pendingCount +
       statementSummary.overdueCount +
       statementSummary.noPaymentCount;
-    const totalPrincipalPaid = statementSummary.totalPrincipal;
     const maxVal = Math.max(
       1,
       ...rows.map((r) => Math.max(r.openingBalance, r.closingBalance, r.totalOS))
     );
-    return { paidMonths, pendingOrUnpaidMonths, totalPrincipalPaid, maxVal };
+    return { pendingOrUnpaidMonths, maxVal };
   }, [rows, statementSummary]);
 
   const count = rows.length;
@@ -204,98 +206,6 @@ export default function OutstandingHistory({
         </div>
       ) : (
         <>
-          {/* Editorial Current Month Strip */}
-          {currentMonthRow && (
-            <div className="print-hidden px-6 py-5 border-b border-line bg-soft-blue/35 border-l-4 border-l-sky-primary">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                    <span className="w-1.5 h-1.5 rounded-full bg-deep-blue" />
-                    Current month
-                  </span>
-                  <span className="num text-sm font-semibold text-ink">
-                    {currentMonthRow.monthLabel}
-                  </span>
-                  <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${
-                      STATUS_BADGE[currentMonthRow.status] || STATUS_BADGE.Closed
-                    }`}
-                  >
-                    {currentMonthRow.status}
-                  </span>
-                </div>
-                <div className="num text-xs text-ink-muted flex flex-wrap items-center gap-4">
-                  <span className="text-paid font-medium">{summary.paidMonths} paid</span>
-                  {summary.pendingOrUnpaidMonths > 0 && (
-                    <span className="text-ink-secondary font-medium">
-                      {summary.pendingOrUnpaidMonths} pending / unpaid
-                    </span>
-                  )}
-                  <span>Principal paid: {formatINR(summary.totalPrincipalPaid)}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4">
-                <div>
-                  <div className="text-xs text-ink-muted">Opening O/S</div>
-                  <div className="num text-sm font-semibold text-ink mt-1">
-                    {formatINR(currentMonthRow.openingBalance)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">Interest rate</div>
-                  <div className="num text-sm font-semibold text-ink mt-1">
-                    {formatRate(currentMonthRow.interestRate)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">EMI amount</div>
-                  <div className="num text-sm font-semibold text-ink mt-1">
-                    {formatINR(currentMonthRow.emi)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">Principal paid</div>
-                  <div className="num text-sm font-semibold text-ink mt-1">
-                    {formatINR(currentMonthRow.actualPrincipalPaid)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">Interest</div>
-                  <div className="num text-sm font-semibold text-ink-secondary mt-1">
-                    {formatINR(currentMonthRow.interest)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">Interest due</div>
-                  <div
-                    className={`num text-sm font-semibold mt-1 ${
-                      currentMonthRow.interestDue > 0 ? "text-crimson" : "text-ink-muted"
-                    }`}
-                  >
-                    {formatINR(currentMonthRow.interestDue)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">Balance</div>
-                  <div className="num text-sm font-semibold text-ink mt-1">
-                    {formatINR(currentMonthRow.closingBalance)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">Total O/S</div>
-                  <div
-                    className={`num text-base font-semibold mt-0.5 ${
-                      currentMonthRow.interestDue > 0 ? "text-crimson" : "text-ink"
-                    }`}
-                  >
-                    {formatINR(currentMonthRow.totalOS)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Outstanding Balance Line Chart (Crisp White Surface) */}
           <div className="print-hidden px-6 py-5 border-b border-line bg-surface">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -575,9 +485,12 @@ export default function OutstandingHistory({
 
           {/* Crisp White Month-wise Table */}
           <div className="print-scroll-reset overflow-x-auto max-h-[520px] overflow-y-auto ledger-scroll">
-            <table className="print-table print-table-outstanding min-w-[1100px] w-full border-collapse text-left">
+            <table className="print-table print-table-outstanding min-w-[1140px] w-full border-collapse text-left">
               <thead>
                 <tr className="bg-surface-alt border-b border-line text-[11px] font-semibold text-ink-muted">
+                  <th className="sticky top-0 z-10 bg-surface-alt px-3 py-3 text-center whitespace-nowrap w-14">
+                    S. No.
+                  </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-left whitespace-nowrap">
                     Month &amp; year
                   </th>
@@ -598,7 +511,7 @@ export default function OutstandingHistory({
                   </th>
                   <th
                     title="Unpaid or carried-forward interest arrears included in Total O/S (Balance + Interest due)"
-                    className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap"
+                    className="print-hidden sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap"
                   >
                     Interest due
                   </th>
@@ -614,7 +527,7 @@ export default function OutstandingHistory({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((row) => {
+                {rows.map((row, rowIndex) => {
                   const isNoPayment = row.status === "No Payment";
                   const isOverdue = row.status === "Overdue";
                   const isPending = row.status === "Pending";
@@ -642,7 +555,7 @@ export default function OutstandingHistory({
                       }`}
                     >
                       <td
-                        className={`px-4 py-3.5 whitespace-nowrap border-l-2 ${
+                        className={`px-3 py-3.5 text-center num text-xs text-ink-muted whitespace-nowrap border-l-2 ${
                           row.isCurrentMonth
                             ? "border-l-sky-primary"
                             : isOverdue
@@ -654,6 +567,10 @@ export default function OutstandingHistory({
                             : "border-l-transparent"
                         }`}
                       >
+                        {rowIndex + 1}
+                      </td>
+
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
                           <span className="num text-[13px] font-medium text-ink">
                             {row.monthLabel}
@@ -700,7 +617,7 @@ export default function OutstandingHistory({
                                 <input
                                   ref={emiInputRef}
                                   type="number"
-                                  min="0.01"
+                                  min="0"
                                   step="any"
                                   aria-label={`Edit EMI amount for ${row.monthLabel}`}
                                   aria-invalid={Boolean(editError)}
@@ -748,6 +665,11 @@ export default function OutstandingHistory({
                               >
                                 {editError}
                               </span>
+                            ) : /^\d+(\.\d+)?$/.test(editValue.trim()) &&
+                              Number(editValue.trim()) === 0 ? (
+                              <span className="text-[10px] text-ink-muted whitespace-normal text-right leading-tight max-w-[160px]">
+                                Saving ₹0 sets status to No Payment.
+                              </span>
                             ) : row.status !== "Paid" ? (
                               <span className="text-[10px] text-ink-muted whitespace-normal text-right leading-tight max-w-[160px]">
                                 Status stays {row.status}; principal updates when Paid.
@@ -759,7 +681,7 @@ export default function OutstandingHistory({
                             type="button"
                             onClick={() => startEditingEMI(row)}
                             onDoubleClick={() => startEditingEMI(row)}
-                            aria-label={`Edit EMI amount for ${row.monthLabel}, currently ${row.emi > 0 ? formatINR(row.emi) : "not set"}`}
+                            aria-label={`Edit EMI amount for ${row.monthLabel}, currently ${formatINR(row.emi)}`}
                             title={
                               row.isModifiedEMI && row.scheduledEMI > 0
                                 ? `Modified EMI (Scheduled: ${formatINR(row.scheduledEMI)}) — Click to edit`
@@ -779,18 +701,22 @@ export default function OutstandingHistory({
                                 aria-hidden="true"
                               />
                             )}
-                            <span className="num text-[13px] text-ink">
-                              {row.emi > 0 ? formatINR(row.emi) : "—"}
+                            <span
+                              className={`num text-[13px] ${
+                                row.emi === 0 ? "text-ink-muted" : "text-ink"
+                              }`}
+                            >
+                              {formatINR(row.emi)}
                             </span>
                             <PencilIcon className="w-3 h-3 text-ink-muted group-hover/emi:text-ink opacity-50 group-hover/emi:opacity-100 transition-opacity shrink-0" />
                           </button>
                         ) : (
                           <span className="print-hidden num text-[13px] text-ink">
-                            {row.emi > 0 ? formatINR(row.emi) : "—"}
+                            {row.source === "closed" ? "—" : formatINR(row.emi)}
                           </span>
                         )}
                         <span className="print-cell-text num text-[13px] text-ink">
-                          {row.emi > 0 ? formatINR(row.emi) : "—"}
+                          {row.source === "closed" ? "—" : formatINR(row.emi)}
                         </span>
                       </td>
 
@@ -809,7 +735,7 @@ export default function OutstandingHistory({
                       </td>
 
                       <td
-                        className={`px-4 py-3.5 text-right num text-[13px] whitespace-nowrap ${
+                        className={`print-hidden px-4 py-3.5 text-right num text-[13px] whitespace-nowrap ${
                           row.interestDue > 0 ? "bg-crimson-soft/30" : ""
                         }`}
                       >
@@ -913,7 +839,7 @@ export default function OutstandingHistory({
               </tbody>
               <tfoot>
                 <tr className="bg-surface-alt border-t border-line-strong text-[13px] font-semibold text-ink">
-                  <td colSpan={3} className="px-4 py-3.5 text-left text-xs font-semibold text-ink-secondary">
+                  <td colSpan={4} className="px-4 py-3.5 text-left text-xs font-semibold text-ink-secondary">
                     Statement totals ({count} {count === 1 ? "month" : "months"})
                   </td>
                   <td className="px-4 py-3.5 text-right num whitespace-nowrap">
@@ -927,7 +853,7 @@ export default function OutstandingHistory({
                   </td>
                   <td
                     title="Closing unpaid interest due included in Total O/S"
-                    className={`px-4 py-3.5 text-right num whitespace-nowrap ${
+                    className={`print-hidden px-4 py-3.5 text-right num whitespace-nowrap ${
                       statementSummary.closingInterestDue > 0
                         ? "text-crimson"
                         : "text-ink-muted"
@@ -957,61 +883,6 @@ export default function OutstandingHistory({
             Starts strictly from the EMI start date through {currentLabel} using the same underlying amortization schedule.{" "}
             <span className="font-medium text-ink">Total O/S = Balance + Interest due.</span>{" "}
             Click any EMI amount or edit status inline — changes stay synchronized across both views without overwriting payment statuses.
-          </div>
-
-          {/* Print-Only Financial Summary (exactly five engine-driven fields) */}
-          <div className="print-only print-summary-block rounded border border-powder-blue bg-surface-subtle px-3 py-2 border-l-[3px] border-l-royal">
-            <div className="text-[6.6pt] font-bold tracking-wider text-indigo uppercase mb-1.5">
-              FINANCIAL SUMMARY
-            </div>
-            <div className="grid grid-cols-5 gap-2.5">
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total EMI Amount
-                </div>
-                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.totalEMI)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Principal Amount Paid
-                </div>
-                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.totalPrincipal)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Interest Paid
-                </div>
-                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.totalInterestPaid)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Interest Due
-                </div>
-                <div
-                  className={`num text-[8.2pt] font-bold leading-tight mt-0.5 ${
-                    statementSummary.closingInterestDue > 0
-                      ? "text-crimson"
-                      : "text-ink"
-                  }`}
-                >
-                  {formatINR(statementSummary.closingInterestDue)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
-                  Total Outstanding Balance
-                </div>
-                <div className="num text-[8.2pt] font-bold text-indigo leading-tight mt-0.5">
-                  {formatINR(statementSummary.closingBalance)}
-                </div>
-              </div>
-            </div>
           </div>
         </>
       )}
