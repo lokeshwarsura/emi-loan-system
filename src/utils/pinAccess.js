@@ -14,8 +14,10 @@
 export const PIN_LENGTH = 4;
 
 const PIN_SALT = "ml-pin::v1::3a9f62c1::";
+const PIN_HASH_STORAGE_KEY = "los-access-pin-hash";
 const DEFAULT_PIN_HASH =
   "6e30ed81a80c78a58eb195402051d04aae44ba7d4c0efc2e460ca238f5a9d206";
+const HASH_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
 // Optional inactivity auto-lock (defaults to 15 minutes; set 0 to disable)
 const DEFAULT_INACTIVITY_MS = 15 * 60 * 1000;
@@ -30,12 +32,29 @@ export const getInactivityTimeoutMs = () => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_INACTIVITY_MS;
 };
 
+const readPersistedPinHash = () => {
+  if (typeof window === "undefined") return null;
+  try {
+    const stored = window.localStorage.getItem(PIN_HASH_STORAGE_KEY);
+    if (typeof stored === "string" && HASH_HEX_PATTERN.test(stored.trim())) {
+      return stored.trim().toLowerCase();
+    }
+  } catch {
+    // ignore storage read errors
+  }
+  return null;
+};
+
 const getExpectedPinHash = () => {
+  // Priority: 1) User-changed persisted hash  2) .env override  3) Default hash
+  const persisted = readPersistedPinHash();
+  if (persisted) return persisted;
+
   const override =
     typeof import.meta !== "undefined" && import.meta.env
       ? import.meta.env.VITE_ACCESS_PIN_HASH
       : undefined;
-  if (typeof override === "string" && /^[0-9a-f]{64}$/i.test(override.trim())) {
+  if (typeof override === "string" && HASH_HEX_PATTERN.test(override.trim())) {
     return override.trim().toLowerCase();
   }
   return DEFAULT_PIN_HASH;
@@ -151,12 +170,85 @@ const timingSafeEqualHex = (a, b) => {
 };
 
 /**
- * Verifies a 4-digit numeric PIN against the locally configured SHA-256 digest.
- * Never persists the PIN or unlocked state to localStorage / sessionStorage.
+ * Verifies a 4-digit numeric PIN against the active salted SHA-256 digest
+ * (persisted user-changed hash, VITE_ACCESS_PIN_HASH override, or default).
+ * Never persists the plaintext PIN or unlocked state.
  */
 export const verifyPin = async (pin) => {
   const value = String(pin ?? "");
   if (!/^\d{4}$/.test(value)) return false;
   const candidate = await sha256Hex(`${PIN_SALT}${value}`);
   return timingSafeEqualHex(candidate, getExpectedPinHash());
+};
+
+/**
+ * Validates and persists a new salted SHA-256 PIN hash in localStorage.
+ * Does not change unlocked state and never logs or returns raw PIN values.
+ */
+export const changePin = async (currentPin, newPin, confirmPin) => {
+  const cur = String(currentPin ?? "");
+  const next = String(newPin ?? "");
+  const confirm = String(confirmPin ?? "");
+
+  if (!/^\d{4}$/.test(cur)) {
+    return {
+      ok: false,
+      field: "current",
+      error: "Current PIN must be exactly 4 numeric digits.",
+    };
+  }
+
+  const currentValid = await verifyPin(cur);
+  if (!currentValid) {
+    return {
+      ok: false,
+      field: "current",
+      error: "Current PIN is incorrect.",
+    };
+  }
+
+  if (!/^\d{4}$/.test(next)) {
+    return {
+      ok: false,
+      field: "new",
+      error: "New PIN must be exactly 4 numeric digits.",
+    };
+  }
+
+  if (next !== confirm) {
+    return {
+      ok: false,
+      field: "confirm",
+      error: "New PIN and Confirm New PIN do not match.",
+    };
+  }
+
+  const nextHash = await sha256Hex(`${PIN_SALT}${next}`);
+  if (next === cur || timingSafeEqualHex(nextHash, getExpectedPinHash())) {
+    return {
+      ok: false,
+      field: "new",
+      error: "New PIN must be different from the current PIN.",
+    };
+  }
+
+  if (typeof window === "undefined") {
+    return {
+      ok: false,
+      field: "form",
+      error: "Browser storage is unavailable. PIN could not be saved.",
+    };
+  }
+
+  try {
+    window.localStorage.setItem(PIN_HASH_STORAGE_KEY, nextHash);
+  } catch {
+    return {
+      ok: false,
+      field: "form",
+      error: "Unable to save the new PIN in browser storage.",
+    };
+  }
+
+  return { ok: true };
 };

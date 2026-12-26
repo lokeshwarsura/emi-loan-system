@@ -97,18 +97,18 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
 
   return (
     <section className="print-hidden bg-surface flex flex-col h-full">
-      {/* Header with Clean Architectural Underline Tabs */}
-      <div className="px-6 py-5 border-b border-line flex flex-wrap items-center justify-between gap-4 shrink-0">
+      {/* Compact Supporting Header */}
+      <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
-          <h2 className="font-heading text-[15px] font-semibold text-ink leading-tight">
+          <h2 className="font-heading text-[14px] font-semibold text-ink leading-tight">
             Amortization profile
           </h2>
-          <p className="text-xs text-ink-muted mt-1">
+          <p className="text-[11px] text-ink-muted mt-0.5">
             {count} active {count === 1 ? "installment" : "installments"} in current view
           </p>
         </div>
 
-        <div className="flex items-center gap-6" role="tablist" aria-label="Chart display mode">
+        <div className="flex items-center gap-5" role="tablist" aria-label="Chart display mode">
           <button
             type="button"
             role="tab"
@@ -117,9 +117,9 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
               setMode("composition");
               setHoverIdx(null);
             }}
-            className={`pb-2 border-b-2 text-[13px] transition-colors ${
+            className={`pb-1.5 border-b-2 text-xs transition-colors ${
               mode === "composition"
-                ? "border-ink text-ink font-semibold"
+                ? "border-royal text-indigo font-semibold"
                 : "border-transparent text-ink-muted font-medium hover:text-ink"
             }`}
           >
@@ -133,9 +133,9 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
               setMode("balance");
               setHoverIdx(null);
             }}
-            className={`pb-2 border-b-2 text-[13px] transition-colors ${
+            className={`pb-1.5 border-b-2 text-xs transition-colors ${
               mode === "balance"
-                ? "border-ink text-ink font-semibold"
+                ? "border-royal text-indigo font-semibold"
                 : "border-transparent text-ink-muted font-medium hover:text-ink"
             }`}
           >
@@ -144,10 +144,10 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
         </div>
       </div>
 
-      {/* Main Plotting Area */}
-      <div className="px-6 py-5 flex flex-col flex-1 min-h-0 gap-4">
+      {/* Main Plotting Area (compact supporting proportions) */}
+      <div className="px-5 py-4 flex flex-col flex-1 min-h-0 gap-3">
         {count === 0 ? (
-          <div className="flex-1 min-h-[280px] rounded-lg border border-dashed border-line flex items-center justify-center text-sm text-ink-muted">
+          <div className="flex-1 min-h-[220px] rounded-lg border border-dashed border-line flex items-center justify-center text-sm text-ink-muted">
             No installments match the active filter criteria.
           </div>
         ) : (
@@ -156,7 +156,7 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
             onMouseLeave={() => setHoverIdx(null)}
           >
             {/* Legend */}
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
               <div className="flex flex-wrap items-center gap-5 text-xs text-ink-secondary font-medium">
                 {mode === "composition" ? (
                   <>
@@ -214,11 +214,11 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
             </div>
 
             {/* Crisp White SVG Canvas */}
-            <div className="flex-1 min-h-[300px] flex items-center">
+            <div className="flex-1 min-h-[230px] flex items-center">
               <svg
                 viewBox={`0 0 ${W} ${H}`}
                 preserveAspectRatio="xMidYMid meet"
-                className="w-full h-full max-h-[540px] select-none overflow-visible block"
+                className="w-full h-full max-h-[340px] select-none overflow-visible block"
                 role="img"
                 aria-label={
                   mode === "composition"
@@ -542,8 +542,8 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
         )}
       </div>
 
-      {/* Quiet Editorial Summary Footer */}
-      <div className="px-6 py-5 border-t border-line shrink-0 space-y-3.5">
+      {/* Compact Supporting Summary Footer */}
+      <div className="px-5 py-4 border-t border-line bg-surface-subtle shrink-0 space-y-3">
         <div className="h-[4px] w-full rounded-full overflow-hidden flex bg-soft-blue">
           <div
             className="h-full transition-all duration-500"
@@ -573,28 +573,28 @@ export default function AmortizationCharts({ filteredSchedule, totalOverdue }) {
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-6">
+        <div className="grid grid-cols-3 gap-4">
           <div>
-            <div className="text-xs font-medium text-ink-muted">
+            <div className="text-[11px] font-medium text-ink-muted">
               Total principal
             </div>
-            <div className="num text-lg font-semibold text-ink mt-1">
+            <div className="num text-[15px] font-semibold text-ink mt-0.5">
               {formatINR(stats.sumPrincipal)}
             </div>
           </div>
           <div>
-            <div className="text-xs font-medium text-ink-muted">
+            <div className="text-[11px] font-medium text-ink-muted">
               Total interest
             </div>
-            <div className="num text-lg font-semibold text-ink mt-1">
+            <div className="num text-[15px] font-semibold text-ink mt-0.5">
               {formatINR(stats.sumInterest)}
             </div>
           </div>
           <div>
-            <div className="text-xs font-medium text-ink-muted">
+            <div className="text-[11px] font-medium text-ink-muted">
               Status mix
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 num text-[13px] font-medium">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 num text-xs font-medium">
               <span className="text-paid">{stats.paidCount} paid</span>
               {stats.pendingCount > 0 && (
                 <span className="text-amber">{stats.pendingCount} pending</span>

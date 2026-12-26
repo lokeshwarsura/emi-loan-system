@@ -70,7 +70,7 @@ export default function FilterBar({
             <button
               type="button"
               onClick={onResetFilters}
-              className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-deep-blue text-surface text-xs font-semibold hover:opacity-90 transition-opacity"
+              className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-royal hover:bg-royal-hover text-white text-xs font-semibold transition-colors"
             >
               Show full schedule
             </button>
@@ -206,8 +206,8 @@ export default function FilterBar({
                     onClick={() => onToggleMonthChip(row.month)}
                     className={`num h-7 px-2.5 rounded-md text-xs font-medium border transition-colors ${
                       selected
-                        ? "border-deep-blue bg-deep-blue text-surface"
-                        : "border-line bg-surface text-ink-secondary hover:bg-soft-blue/70 hover:text-ink"
+                        ? "border-royal bg-royal text-white"
+                        : "border-line bg-surface text-ink-secondary hover:bg-soft-blue hover:text-indigo"
                     }`}
                   >
                     {row.month}
@@ -256,7 +256,7 @@ export default function FilterBar({
             <button
               type="submit"
               disabled={filteredSchedule.length === 0 || !bulkEMI}
-              className="h-10 px-4 rounded-lg bg-deep-blue hover:opacity-90 text-surface text-xs font-semibold whitespace-nowrap transition-opacity disabled:opacity-35 disabled:cursor-not-allowed"
+              className="h-10 px-4 rounded-lg bg-royal hover:bg-royal-hover text-white text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
             >
               Apply to {filteredSchedule.length} {filteredSchedule.length === 1 ? "month" : "months"}
             </button>

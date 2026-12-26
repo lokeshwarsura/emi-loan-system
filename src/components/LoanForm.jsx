@@ -22,10 +22,10 @@ export default function LoanForm({
   onCategoryChange,
   loanSubcategory,
   setLoanSubcategory,
+  applicationDateEnabled,
+  setApplicationDateEnabled,
   applicationDate,
   setApplicationDate,
-  loanStartDate,
-  setLoanStartDate,
   setCaseType,
   tenure,
   setTenure,
@@ -50,29 +50,33 @@ export default function LoanForm({
   };
 
   return (
-    <section className="print-hidden bg-surface-subtle flex flex-col h-full">
-      {/* Rail Header */}
-      <div className="px-6 py-5 border-b border-line flex items-center justify-between gap-3">
+    <section className="print-hidden bg-surface flex flex-col h-full">
+      {/* Prominent Primary Section Header */}
+      <div className="px-6 py-5 border-b border-line bg-surface-subtle flex items-center justify-between gap-3">
         <div>
-          <h2 className="font-heading text-[15px] font-semibold text-ink leading-tight">
-            Loan parameters
+          <h2 className="font-heading text-[18px] font-semibold text-indigo leading-tight">
+            Loan Parameters
           </h2>
           <p className="text-xs text-ink-muted mt-1">
-            Classification, dates and repayment terms
+            Configure loan category, classification, dates, and repayment terms
           </p>
         </div>
 
-        {isDirty && (
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber whitespace-nowrap">
+        {isDirty ? (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-soft border border-amber-line text-[11px] font-semibold text-amber whitespace-nowrap">
             <span className="w-1.5 h-1.5 rounded-full bg-amber" />
             Modified
+          </span>
+        ) : (
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-soft-blue border border-powder-blue text-[11px] font-semibold text-royal whitespace-nowrap">
+            Primary setup
           </span>
         )}
       </div>
 
       {/* Form Body */}
-      <form onSubmit={handleSubmit} className="p-6 flex-1 flex flex-col justify-between gap-5">
-        <div className="space-y-4">
+      <form onSubmit={handleSubmit} className="p-6 flex-1 flex flex-col justify-between gap-6">
+        <div className="space-y-5">
           {/* Loan Category & Subcategory */}
           <div className={`grid gap-3 ${hasSubcategories ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
             <div>
@@ -132,14 +136,14 @@ export default function LoanForm({
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 h-10 rounded-lg border border-line bg-surface-alt p-1 gap-1">
+            <div className="grid grid-cols-2 h-10 rounded-lg border border-powder-blue bg-soft-blue/60 p-1 gap-1">
               <button
                 type="button"
                 onClick={() => setCaseType("normal")}
-                className={`rounded-md text-xs font-medium transition-all ${
+                className={`rounded-md text-xs font-semibold transition-colors ${
                   !isPenal
-                    ? "bg-surface text-ink font-semibold shadow-sm"
-                    : "text-ink-muted hover:text-ink"
+                    ? "bg-royal text-white shadow-sm"
+                    : "text-ink-secondary hover:text-indigo"
                 }`}
               >
                 Normal case
@@ -147,10 +151,10 @@ export default function LoanForm({
               <button
                 type="button"
                 onClick={() => setCaseType("penal")}
-                className={`rounded-md text-xs font-medium transition-all ${
+                className={`rounded-md text-xs font-semibold transition-colors ${
                   isPenal
-                    ? "bg-crimson-soft text-crimson font-semibold border border-crimson-line"
-                    : "text-ink-muted hover:text-crimson"
+                    ? "bg-crimson-soft text-crimson border border-crimson-line shadow-sm"
+                    : "text-ink-secondary hover:text-crimson"
                 }`}
               >
                 Penal case (11%)
@@ -193,7 +197,7 @@ export default function LoanForm({
                     onClick={() => setLoanAmount(preset.value)}
                     className={`num h-7 px-2.5 rounded-md text-xs font-medium border transition-colors ${
                       active
-                        ? "border-powder-blue bg-soft-blue text-ink font-semibold"
+                        ? "border-royal bg-soft-blue text-indigo font-semibold"
                         : "border-line bg-surface text-ink-muted hover:text-ink hover:border-line-strong"
                     }`}
                   >
@@ -213,15 +217,15 @@ export default function LoanForm({
               >
                 Interest rate &amp; tenure
               </label>
-              <div className="inline-flex items-center gap-3 text-xs">
+              <div className="inline-flex items-center rounded-lg border border-powder-blue bg-soft-blue/60 p-0.5 gap-0.5 text-[11px]">
                 <button
                   type="button"
                   disabled={isPenal}
                   onClick={() => setAutoPeriodicRate(true)}
-                  className={`pb-0.5 border-b transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`px-2.5 py-1 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     autoPeriodicRate && !isPenal
-                      ? "border-ink text-ink font-semibold"
-                      : "border-transparent text-ink-muted hover:text-ink"
+                      ? "bg-royal text-white font-semibold shadow-sm"
+                      : "text-ink-secondary font-medium hover:text-indigo"
                   }`}
                 >
                   Auto policy
@@ -230,10 +234,10 @@ export default function LoanForm({
                   type="button"
                   disabled={isPenal}
                   onClick={() => setAutoPeriodicRate(false)}
-                  className={`pb-0.5 border-b transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`px-2.5 py-1 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     !autoPeriodicRate && !isPenal
-                      ? "border-ink text-ink font-semibold"
-                      : "border-transparent text-ink-muted hover:text-ink"
+                      ? "bg-royal text-white font-semibold shadow-sm"
+                      : "text-ink-secondary font-medium hover:text-indigo"
                   }`}
                 >
                   Fixed
@@ -325,7 +329,7 @@ export default function LoanForm({
                     onClick={() => setTenure(m)}
                     className={`num h-7 px-2.5 rounded-md text-xs font-medium border transition-colors ${
                       active
-                        ? "border-powder-blue bg-soft-blue text-ink font-semibold"
+                        ? "border-royal bg-soft-blue text-indigo font-semibold"
                         : "border-line bg-surface text-ink-muted hover:text-ink hover:border-line-strong"
                     }`}
                   >
@@ -336,47 +340,75 @@ export default function LoanForm({
             </div>
           </div>
 
-          {/* Dates Section (Hairline-separated, consistent height & widths) */}
-          <div className="pt-4 border-t border-line space-y-3">
+          {/* Dates Section (Side-by-side on desktop for spacious scanning) */}
+          <div className="pt-4 border-t border-line grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
             <div>
-              <label
-                htmlFor="application-date-input"
-                className="block text-xs font-medium text-ink-secondary mb-1.5"
-              >
-                Application date
-              </label>
-              <input
-                id="application-date-input"
-                type="date"
-                value={applicationDate}
-                onChange={(e) => setApplicationDate(e.target.value)}
-                className="field-control num w-full px-3 rounded-lg text-[13px] font-medium"
-              />
+              <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[20px]">
+                <label
+                  htmlFor={applicationDateEnabled ? "application-date-input" : undefined}
+                  className="text-xs font-medium text-ink-secondary"
+                >
+                  Application Date
+                </label>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={applicationDateEnabled}
+                  aria-label={
+                    applicationDateEnabled
+                      ? "Disable Application Date"
+                      : "Enable Application Date"
+                  }
+                  onClick={() => setApplicationDateEnabled((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 focus:outline-none group shrink-0"
+                >
+                  <span
+                    className={`text-[11px] font-semibold transition-colors ${
+                      applicationDateEnabled ? "text-indigo" : "text-ink-muted"
+                    }`}
+                  >
+                    {applicationDateEnabled ? "Enabled" : "Disabled"}
+                  </span>
+                  <span
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors ${
+                      applicationDateEnabled
+                        ? "bg-royal border-royal"
+                        : "bg-surface-alt border-line-strong"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                        applicationDateEnabled ? "translate-x-4" : "translate-x-0.5"
+                      }`}
+                    />
+                  </span>
+                </button>
+              </div>
+
+              {applicationDateEnabled ? (
+                <input
+                  id="application-date-input"
+                  type="date"
+                  value={applicationDate}
+                  onChange={(e) => setApplicationDate(e.target.value)}
+                  className="field-control num w-full px-3 rounded-lg text-[13px] font-medium"
+                />
+              ) : (
+                <p className="rounded-lg border border-dashed border-line bg-surface-subtle px-3 py-2 text-[11px] text-ink-muted leading-snug">
+                  Optional · Revised application-date eligibility off; standard periodic rules apply.
+                </p>
+              )}
             </div>
 
             <div>
-              <label
-                htmlFor="loan-start-date-input"
-                className="block text-xs font-medium text-ink-secondary mb-1.5"
-              >
-                Loan sanctioned date
-              </label>
-              <input
-                id="loan-start-date-input"
-                type="date"
-                value={loanStartDate}
-                onChange={(e) => setLoanStartDate(e.target.value)}
-                className="field-control num w-full px-3 rounded-lg text-[13px] font-medium"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="start-month-input"
-                className="block text-xs font-medium text-ink-secondary mb-1.5"
-              >
-                EMI start date
-              </label>
+              <div className="flex items-center mb-1.5 min-h-[20px]">
+                <label
+                  htmlFor="start-month-input"
+                  className="block text-xs font-medium text-ink-secondary"
+                >
+                  EMI start date
+                </label>
+              </div>
               <input
                 id="start-month-input"
                 type="date"
@@ -387,43 +419,47 @@ export default function LoanForm({
             </div>
           </div>
 
-          {/* Quiet Editorial Policy Note */}
+          {/* Highlighted Policy Note */}
           <div
-            className={`border-l-2 pl-3.5 py-0.5 text-xs leading-relaxed ${
-              isPenal ? "border-l-crimson" : "border-l-sky-primary"
+            className={`rounded-r-lg border-l-[3px] px-3.5 py-2.5 text-xs leading-relaxed ${
+              isPenal
+                ? "border-l-crimson bg-crimson-soft/45"
+                : "border-l-royal bg-soft-blue/55"
             }`}
           >
             <div
               className={`font-semibold mb-0.5 ${
-                isPenal ? "text-crimson" : "text-ink"
+                isPenal ? "text-crimson" : "text-indigo"
               }`}
             >
               {policy.shortRuleLabel}
             </div>
-            <p className="text-ink-muted">{policy.reason}</p>
-            {isPenal && startMonth && loanStartDate && startMonth < loanStartDate && (
-              <p className="mt-1 text-crimson font-medium">
-                EMI start date precedes Loan sanctioned date; flat 11.00% penal rate still applies across all rows.
-              </p>
-            )}
+            <p className="text-ink-secondary">{policy.reason}</p>
           </div>
         </div>
 
-        {/* Footer Action */}
+        {/* Highlighted Estimated EMI + Prominent Primary Action */}
         <div className="space-y-3 pt-4 border-t border-line">
-          <div className="flex items-baseline justify-between">
-            <span className="text-xs font-medium text-ink-muted">Estimated base EMI</span>
-            <span className="num text-base font-semibold text-ink">
+          <div className="flex items-center justify-between gap-4 rounded-lg bg-soft-blue/70 border border-powder-blue px-4 py-3">
+            <div>
+              <div className="text-xs font-semibold text-indigo">
+                Estimated base EMI
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5">
+                {policy.badgeLabel} · {formatRate(resolvedStartRate)} p.a.
+              </div>
+            </div>
+            <span className="num text-xl font-bold text-indigo whitespace-nowrap">
               {Number.isFinite(previewEMI) && previewEMI > 0
                 ? formatINR(previewEMI)
                 : "—"}
-              <span className="text-xs text-ink-muted font-normal"> / mo</span>
+              <span className="text-xs text-ink-muted font-medium"> / mo</span>
             </span>
           </div>
 
           <button
             type="submit"
-            className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-deep-blue hover:opacity-90 text-surface text-sm font-semibold transition-opacity"
+            className="w-full h-12 inline-flex items-center justify-center gap-2 px-5 rounded-lg bg-royal hover:bg-royal-hover text-white text-[15px] font-semibold transition-colors shadow-sm"
           >
             <RefreshIcon className="w-4 h-4" />
             Generate EMI Schedule

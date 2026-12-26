@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AmortizationCharts from "./components/AmortizationCharts";
+import ChangePinModal from "./components/ChangePinModal";
+import CustomerDetailsPrintModal from "./components/CustomerDetailsPrintModal";
 import FilterBar from "./components/FilterBar";
 import Header from "./components/Header";
 import KpiStrip from "./components/KpiStrip";
@@ -34,6 +36,7 @@ const DEFAULT_LOAN = {
   autoPeriodicRate: true,
   loanCategory: "HOUSE",
   loanSubcategory: "HOUSE_CONSTRUCTION",
+  applicationDateEnabled: true,
   applicationDate: "2025-01-01",
   loanStartDate: "2025-01-01",
   caseType: "normal",
@@ -126,16 +129,24 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
   const [loanSubcategory, setLoanSubcategory] = useState(
     DEFAULT_LOAN.loanSubcategory
   );
+  const [applicationDateEnabled, setApplicationDateEnabled] = useState(
+    DEFAULT_LOAN.applicationDateEnabled
+  );
   const [applicationDate, setApplicationDate] = useState(
     DEFAULT_LOAN.applicationDate
   );
-  const [loanStartDate, setLoanStartDate] = useState(
-    DEFAULT_LOAN.loanStartDate
-  );
+  const [loanStartDate] = useState(DEFAULT_LOAN.loanStartDate);
   const [caseType, setCaseType] = useState(DEFAULT_LOAN.caseType);
 
   // Track parameters used to generate the currently loaded schedule (UI dirty indicator)
   const [activeParams, setActiveParams] = useState(DEFAULT_LOAN);
+
+  // Effective application dates (empty string when toggle is disabled so
+  // revised application-date eligibility rules are never applied).
+  const effectiveDraftAppDate = applicationDateEnabled ? applicationDate : "";
+  const effectiveActiveAppDate = activeParams.applicationDateEnabled
+    ? activeParams.applicationDate
+    : "";
 
   // Centralized Policy Evaluators (draft = live form; active = loaded schedule)
   const draftPolicy = useMemo(
@@ -143,7 +154,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
       evaluateInterestPolicy({
         loanCategory,
         loanSubcategory,
-        applicationDate,
+        applicationDate: effectiveDraftAppDate,
         loanStartDate,
         caseType,
         autoPeriodicRate,
@@ -152,7 +163,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     [
       loanCategory,
       loanSubcategory,
-      applicationDate,
+      effectiveDraftAppDate,
       loanStartDate,
       caseType,
       autoPeriodicRate,
@@ -165,13 +176,13 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
       evaluateInterestPolicy({
         loanCategory: activeParams.loanCategory,
         loanSubcategory: activeParams.loanSubcategory,
-        applicationDate: activeParams.applicationDate,
+        applicationDate: effectiveActiveAppDate,
         loanStartDate: activeParams.loanStartDate,
         caseType: activeParams.caseType,
         autoPeriodicRate: activeParams.autoPeriodicRate,
         fallbackRate: activeParams.interestRate,
       }),
-    [activeParams]
+    [activeParams, effectiveActiveAppDate]
   );
 
   // EMI SCHEDULE (auto-populated on first load using the centralized policy + existing engine)
@@ -205,6 +216,30 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
   // MANUALLY MODIFIED PAYMENT STATUSES (persisted across view switches & regenerations)
   const [manualStatuses, setManualStatuses] = useState({});
 
+  // MANUALLY EDITED EMI AMOUNTS FOR POST-TENURE OUTSTANDING ROWS (not present in schedule)
+  const [outstandingEMIOverrides, setOutstandingEMIOverrides] = useState({});
+
+  // PRINT CUSTOMER DETAILS DIALOG (ephemeral per printout; never persisted)
+  const [showPrintDialog, setShowPrintDialog] = useState(false);
+  const [printCustomerDetails, setPrintCustomerDetails] = useState([]);
+
+  // CHANGE PIN DIALOG & TRANSIENT CONFIRMATION TOAST
+  const [showChangePinModal, setShowChangePinModal] = useState(false);
+  const [pinNotice, setPinNotice] = useState("");
+
+  useEffect(() => {
+    if (!pinNotice) return;
+    const timer = window.setTimeout(() => setPinNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [pinNotice]);
+
+  // Clear transient print details once browser printing finishes
+  useEffect(() => {
+    const handleAfterPrint = () => setPrintCustomerDetails([]);
+    window.addEventListener("afterprint", handleAfterPrint);
+    return () => window.removeEventListener("afterprint", handleAfterPrint);
+  }, []);
+
   // Category switch resets subcategory to its default cleanly
   const handleCategoryChange = (nextCategory) => {
     setLoanCategory(nextCategory);
@@ -233,7 +268,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     const nextPolicy = evaluateInterestPolicy({
       loanCategory,
       loanSubcategory,
-      applicationDate,
+      applicationDate: effectiveDraftAppDate,
       loanStartDate,
       caseType,
       autoPeriodicRate,
@@ -266,6 +301,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
       autoPeriodicRate,
       loanCategory,
       loanSubcategory,
+      applicationDateEnabled,
       applicationDate,
       loanStartDate,
       caseType,
@@ -334,6 +370,35 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     );
     if (idx === -1) return;
     handleStatusChange(idx, status);
+  };
+
+  // UPDATE EMI FROM OUTSTANDING STATEMENT (preserves existing payment status verbatim)
+  const handleUpdateOutstandingEMI = (ym, newEMIValue) => {
+    const emiValue = Number(newEMIValue);
+    if (!Number.isFinite(emiValue) || emiValue <= 0) return;
+
+    const idx = schedule.findIndex(
+      (row) => row.emiDate && row.emiDate.slice(0, 7) === ym
+    );
+    if (idx !== -1) {
+      const updated = schedule.map((row, i) =>
+        i === idx ? { ...row, emi: emiValue } : row
+      );
+      const recalculated = recalculateScheduleRows(
+        updated,
+        activeParams.loanAmount,
+        activeParams.interestRate,
+        {
+          autoPeriodicRate: activeParams.autoPeriodicRate,
+          resolveRate: activePolicy.resolveRate,
+        }
+      );
+      setSchedule(recalculated);
+      return;
+    }
+
+    // Post-tenure month not in schedule: persist override without changing status
+    setOutstandingEMIOverrides((prev) => ({ ...prev, [ym]: emiValue }));
   };
 
   // CUSTOM MONTH FILTER CONTROLS
@@ -443,8 +508,9 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
         fallbackRate: activeParams.interestRate,
         resolveRate: activePolicy.resolveRate,
         autoPeriodicRate: activeParams.autoPeriodicRate,
+        emiOverrides: outstandingEMIOverrides,
       }),
-    [schedule, activeParams, activePolicy]
+    [schedule, activeParams, activePolicy, outstandingEMIOverrides]
   );
 
   // ACTIVE PERIODIC RATE SUMMARY (display-only)
@@ -497,8 +563,8 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     autoPeriodicRate !== activeParams.autoPeriodicRate ||
     loanCategory !== activeParams.loanCategory ||
     loanSubcategory !== activeParams.loanSubcategory ||
-    applicationDate !== activeParams.applicationDate ||
-    loanStartDate !== activeParams.loanStartDate ||
+    applicationDateEnabled !== activeParams.applicationDateEnabled ||
+    (applicationDateEnabled && applicationDate !== activeParams.applicationDate) ||
     caseType !== activeParams.caseType;
 
   // VIEW-AWARE EXPORT METADATA (read-only over active calculation engine output)
@@ -530,7 +596,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     subcategoryLabel: activePolicy.subcategoryLabel,
     caseType: activeParams.caseType,
     loanAmount: activeParams.loanAmount,
-    applicationDate: activeParams.applicationDate,
+    applicationDate: effectiveActiveAppDate,
     loanStartDate: activeParams.loanStartDate,
     startMonth: activeParams.startMonth,
     tenure: activeParams.tenure,
@@ -539,7 +605,20 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
     rateSummaryLabel: rateSummary.label,
     statementRef,
   });
-  const handlePrint = () => window.print();
+  const handlePrint = () => {
+    if (!canExport) return;
+    setShowPrintDialog(true);
+  };
+  const handleConfirmPrint = (details) => {
+    setPrintCustomerDetails(details);
+    setShowPrintDialog(false);
+    // Allow React to commit Customer Information & unmount dialog before print snapshot
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        window.print();
+      });
+    });
+  };
   const handleExportCSV = () => {
     if (!canExport) return;
     exportScheduleCSV(activeExportRows, buildExportMeta());
@@ -569,6 +648,7 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
         activeView={activeView}
         darkMode={darkMode}
         onToggleTheme={onToggleTheme}
+        onOpenChangePin={() => setShowChangePinModal(true)}
         onLock={onLock}
         onPrint={handlePrint}
         onExportCSV={handleExportCSV}
@@ -577,30 +657,9 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
       />
 
       <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <KpiStrip
-          loanAmount={loanAmount}
-          interestRate={interestRate}
-          autoPeriodicRate={activeParams.autoPeriodicRate}
-          rateSummaryLabel={rateSummary.label}
-          rateSummarySub={rateSummary.sub}
-          policy={activePolicy}
-          applicationDate={activeParams.applicationDate}
-          loanStartDate={activeParams.loanStartDate}
-          tenure={tenure}
-          startMonth={startMonth}
-          originalEMI={originalEMI}
-          totalOverdue={totalOverdue}
-          lastBalance={lastBalance}
-          scheduleCount={schedule.length}
-          filteredCount={filteredSchedule.length}
-          activeView={activeView}
-          statementRef={statementRef}
-          exportSummary={activeStatementSummary}
-        />
-
-        {/* Unified Architectural Split Panel (Parameters Rail + Amortization Stage) */}
-        <div className="print-hidden sheet rounded-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-line mb-8">
-          <div className="lg:col-span-4">
+        {/* Primary Loan Parameters (53.5%) + Supporting Amortization Profile (46.5%) */}
+        <div className="print-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6 items-stretch mb-8">
+          <div className="min-w-0 rounded-xl bg-surface border border-line border-t-[3px] border-t-royal shadow-ledger overflow-hidden flex flex-col">
             <LoanForm
               loanAmount={loanAmount}
               setLoanAmount={setLoanAmount}
@@ -612,10 +671,10 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
               onCategoryChange={handleCategoryChange}
               loanSubcategory={loanSubcategory}
               setLoanSubcategory={setLoanSubcategory}
+              applicationDateEnabled={applicationDateEnabled}
+              setApplicationDateEnabled={setApplicationDateEnabled}
               applicationDate={applicationDate}
               setApplicationDate={setApplicationDate}
-              loanStartDate={loanStartDate}
-              setLoanStartDate={setLoanStartDate}
               setCaseType={setCaseType}
               tenure={tenure}
               setTenure={setTenure}
@@ -627,13 +686,37 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
               previewEMI={previewEMI}
             />
           </div>
-          <div className="lg:col-span-8 flex flex-col h-full">
+          <div className="min-w-0 rounded-xl bg-surface border border-line overflow-hidden flex flex-col">
             <AmortizationCharts
               filteredSchedule={filteredSchedule}
               totalOverdue={totalOverdue}
             />
           </div>
         </div>
+
+        {/* Print-only letterhead, Customer Info & Loan Summary stay at top of Page 1 */}
+        <KpiStrip
+          section="printHeader"
+          loanAmount={loanAmount}
+          interestRate={interestRate}
+          autoPeriodicRate={activeParams.autoPeriodicRate}
+          rateSummaryLabel={rateSummary.label}
+          rateSummarySub={rateSummary.sub}
+          policy={activePolicy}
+          applicationDateEnabled={applicationDateEnabled}
+          applicationDate={applicationDateEnabled ? applicationDate : ""}
+          tenure={tenure}
+          startMonth={startMonth}
+          originalEMI={originalEMI}
+          totalOverdue={totalOverdue}
+          lastBalance={lastBalance}
+          scheduleCount={schedule.length}
+          filteredCount={filteredSchedule.length}
+          activeView={activeView}
+          statementRef={statementRef}
+          exportSummary={activeStatementSummary}
+          customerDetails={printCustomerDetails}
+        />
 
         {/* Full-Width Selective Glass View Selector */}
         <div className="print-hidden mb-6 w-full flex flex-col items-center justify-center gap-2">
@@ -647,17 +730,17 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
               role="tab"
               aria-selected={activeView === "scheduler"}
               onClick={() => setActiveView("scheduler")}
-              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-all ${
+              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-colors ${
                 activeView === "scheduler"
-                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue"
-                  : "text-ink-muted font-medium border border-transparent hover:text-ink hover:bg-light-blue/70"
+                  ? "bg-royal text-white font-semibold border border-royal shadow-sm"
+                  : "text-ink-muted font-medium border border-transparent hover:text-indigo hover:bg-soft-blue"
               }`}
             >
               <span>EMI Scheduler</span>
               <span
                 className={`num text-xs font-medium px-2 py-0.5 rounded-md ${
                   activeView === "scheduler"
-                    ? "bg-surface text-ink border border-line"
+                    ? "bg-white/20 text-white"
                     : "bg-surface-alt text-ink-muted"
                 }`}
               >
@@ -669,17 +752,17 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
               role="tab"
               aria-selected={activeView === "outstanding"}
               onClick={() => setActiveView("outstanding")}
-              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-all ${
+              className={`sm:flex-1 min-w-0 h-[48px] sm:h-full flex items-center justify-center gap-2.5 px-4 rounded-[9px] text-[15px] whitespace-nowrap transition-colors ${
                 activeView === "outstanding"
-                  ? "bg-soft-blue text-ink font-semibold border border-powder-blue"
-                  : "text-ink-muted font-medium border border-transparent hover:text-ink hover:bg-light-blue/70"
+                  ? "bg-royal text-white font-semibold border border-royal shadow-sm"
+                  : "text-ink-muted font-medium border border-transparent hover:text-indigo hover:bg-soft-blue"
               }`}
             >
               <span>Outstanding Statement</span>
               <span
                 className={`num text-xs font-medium px-2 py-0.5 rounded-md ${
                   activeView === "outstanding"
-                    ? "bg-surface text-ink border border-line"
+                    ? "bg-white/20 text-white"
                     : "bg-surface-alt text-ink-muted"
                 }`}
               >
@@ -729,16 +812,68 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
             manualStatuses={manualStatuses}
             statementRef={statementRef}
             onRecordPayment={handleRecordPayment}
+            onUpdateEMI={handleUpdateOutstandingEMI}
           />
         )}
+
+        {/* Statement Overview Footer (bottom of screen & end of final printed page only) */}
+        <KpiStrip
+          section="overview"
+          loanAmount={loanAmount}
+          interestRate={interestRate}
+          autoPeriodicRate={activeParams.autoPeriodicRate}
+          rateSummaryLabel={rateSummary.label}
+          rateSummarySub={rateSummary.sub}
+          policy={activePolicy}
+          applicationDate={effectiveActiveAppDate}
+          tenure={tenure}
+          startMonth={startMonth}
+          originalEMI={originalEMI}
+          totalOverdue={totalOverdue}
+          lastBalance={lastBalance}
+          scheduleCount={schedule.length}
+          filteredCount={filteredSchedule.length}
+          activeView={activeView}
+          statementRef={statementRef}
+          exportSummary={activeStatementSummary}
+          customerDetails={printCustomerDetails}
+        />
       </main>
 
       <footer className="print-hidden mt-10 border-t border-line bg-surface/80">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
-          <span>Meridian Ledger · Precision Reducing-Balance EMI Servicing</span>
+          <span>Loan Outstanding Statement · Precision Reducing-Balance EMI Servicing</span>
           <span className="num">Currency: INR (₹) · Monthly Compounding</span>
         </div>
       </footer>
+
+      {showPrintDialog && (
+        <CustomerDetailsPrintModal
+          activeView={activeView}
+          onCancel={() => setShowPrintDialog(false)}
+          onConfirmPrint={handleConfirmPrint}
+        />
+      )}
+
+      {showChangePinModal && (
+        <ChangePinModal
+          onCancel={() => setShowChangePinModal(false)}
+          onSuccess={(message) => {
+            setShowChangePinModal(false);
+            setPinNotice(message);
+          }}
+        />
+      )}
+
+      {pinNotice && (
+        <div
+          role="status"
+          className="print-hidden fixed bottom-5 right-5 z-50 rounded-xl bg-surface border border-paid-line shadow-ledger-lg px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-paid"
+        >
+          <span className="w-2 h-2 rounded-full bg-paid shrink-0" />
+          <span>{pinNotice}</span>
+        </div>
+      )}
     </div>
   );
 }

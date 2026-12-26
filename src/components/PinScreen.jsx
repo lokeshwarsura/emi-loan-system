@@ -176,14 +176,14 @@ export default function PinScreen({ darkMode, onToggleTheme, onUnlock }) {
           aria-labelledby="pin-heading"
           className="animate-fade-up w-full max-w-[390px] rounded-2xl glass-card overflow-hidden"
         >
-          <div className="h-[3px] w-full bg-powder-blue" aria-hidden="true" />
+          <div className="h-[3px] w-full bg-gold" aria-hidden="true" />
 
           <div className="px-7 pt-8 pb-7">
             {/* Brand Identity */}
             <div className="flex flex-col items-center text-center mb-6">
               <BrandMark className="w-11 h-11 mb-3.5" />
-              <p className="font-heading text-[18px] font-semibold text-ink leading-tight">
-                Meridian Ledger
+              <p className="font-heading text-[17px] font-semibold text-ink leading-tight">
+                Loan Outstanding Statement
               </p>
               <p className="text-[10px] font-semibold tracking-[0.2em] text-ink-muted uppercase mt-1">
                 PRIVATE LOAN MANAGEMENT
@@ -297,7 +297,7 @@ export default function PinScreen({ darkMode, onToggleTheme, onUnlock }) {
               type="button"
               disabled={isLocked || verifying || pin.length !== PIN_LENGTH}
               onClick={() => attemptUnlock(pin)}
-              className="h-11 w-full rounded-xl bg-soft-blue text-ink border border-powder-blue hover:bg-powder-blue font-semibold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="h-11 w-full rounded-xl bg-royal hover:bg-royal-hover text-white font-semibold text-sm transition-colors disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
             >
               <LockIcon className="w-3.5 h-3.5" />
               <span>
@@ -314,7 +314,7 @@ export default function PinScreen({ darkMode, onToggleTheme, onUnlock }) {
 
       {/* Quiet Footer */}
       <footer className="w-full max-w-[1400px] mx-auto text-center text-xs text-ink-muted">
-        Meridian Ledger · Precision Reducing-Balance EMI Servicing
+        Loan Outstanding Statement · Precision Reducing-Balance EMI Servicing
       </footer>
     </div>
   );

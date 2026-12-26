@@ -214,6 +214,7 @@ export const buildOutstandingHistory = (
     resolveRate = null,
     autoPeriodicRate = false,
     recordedPayments = undefined,
+    emiOverrides = {},
     referenceDate = new Date(),
   } = {}
 ) => {
@@ -325,6 +326,10 @@ export const buildOutstandingHistory = (
     if (existingRow) {
       const actualPrincipalPaid =
         existingRow.status === "Paid" ? Number(existingRow.principal) || 0 : 0;
+      const scheduledEMI = existingRow.scheduledEMI;
+      const isModifiedEMI =
+        scheduledEMI !== undefined &&
+        Number(existingRow.emi) !== Number(scheduledEMI);
 
       rows.push({
         ym,
@@ -336,8 +341,11 @@ export const buildOutstandingHistory = (
         prevInterestRate: prevRate,
         rateChanged: prevRate !== null && existingRow.interestRate !== prevRate,
         emi: existingRow.emi,
+        scheduledEMI,
+        isModifiedEMI,
         actualPrincipalPaid,
         interest: existingRow.interest,
+        carryForwardDue: Number(existingRow.carryForwardDue) || 0,
         interestDue: existingRow.interestDue,
         closingBalance: existingRow.balance,
         totalOS: existingRow.totalOS,
@@ -357,6 +365,11 @@ export const buildOutstandingHistory = (
         : Math.round((runningBalance * rowRate) / 12 / 100);
       const closingBalance = runningBalance;
       const nextDue = isClosed ? runningDue : runningDue + interest;
+      const hasOverrideEMI =
+        !isClosed &&
+        emiOverrides &&
+        Object.prototype.hasOwnProperty.call(emiOverrides, ym);
+      const overrideEMI = hasOverrideEMI ? Number(emiOverrides[ym]) : 0;
 
       rows.push({
         ym,
@@ -367,9 +380,12 @@ export const buildOutstandingHistory = (
         interestRate: rowRate,
         prevInterestRate: prevRate,
         rateChanged: prevRate !== null && rowRate !== prevRate,
-        emi: 0,
+        emi: overrideEMI,
+        scheduledEMI: 0,
+        isModifiedEMI: hasOverrideEMI,
         actualPrincipalPaid: 0,
         interest,
+        carryForwardDue: runningDue,
         interestDue: nextDue,
         closingBalance,
         totalOS: closingBalance + nextDue,
@@ -636,13 +652,14 @@ export const buildExportFilename = ({
   const viewSlug =
     viewType === "outstanding" ? "Outstanding_Statement" : "EMI_Schedule";
   const year = getReportingYear(rows);
-  return `Meridian_Ledger_${safeCategory}_${viewSlug}_${year}.${extension}`;
+  return `Loan_Outstanding_Statement_${safeCategory}_${viewSlug}_${year}.${extension}`;
 };
 
 export const computeStatementSummary = (rows = []) => {
   let totalEMI = 0;
   let totalPrincipal = 0;
   let totalInterest = 0;
+  let totalInterestPaid = 0;
   let paidCount = 0;
   let pendingCount = 0;
   let overdueCount = 0;
@@ -653,8 +670,12 @@ export const computeStatementSummary = (rows = []) => {
     totalEMI += Number(row.emi) || 0;
     totalPrincipal += Number(getRowPrincipal(row)) || 0;
     totalInterest += Number(row.interest) || 0;
-    if (row.status === "Paid") paidCount += 1;
-    else if (row.status === "Pending") pendingCount += 1;
+    if (row.status === "Paid") {
+      paidCount += 1;
+      // Includes brought-forward arrears settled out of this Paid installment
+      totalInterestPaid +=
+        (Number(row.interest) || 0) + (Number(row.carryForwardDue) || 0);
+    } else if (row.status === "Pending") pendingCount += 1;
     else if (row.status === "Overdue") overdueCount += 1;
     else if (row.status === "No Payment") noPaymentCount += 1;
     else if (row.status === "Closed") closedCount += 1;
@@ -673,6 +694,7 @@ export const computeStatementSummary = (rows = []) => {
     totalEMI,
     totalPrincipal,
     totalInterest,
+    totalInterestPaid,
     closingBalance,
     closingInterestDue,
     closingTotalOS,
@@ -792,7 +814,7 @@ export const exportScheduleCSV = (rowsInput, metadataOrFileName = "loan_schedule
     });
 
   const loanInfoSection = [
-    ["Application Name", "Meridian Ledger", "Metadata"],
+    ["Application Name", "Loan Outstanding Statement", "Metadata"],
     ["Statement Type", statementLabel, "Metadata"],
     ["Statement Reference", refId, "Reference"],
     ["Generated On", generatedAt, "Timestamp"],
@@ -1003,7 +1025,7 @@ export const exportSchedulePDF = ({
   doc.setTextColor(38, 56, 75);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.text("Meridian Ledger", marginX + 13.5, 14.5);
+  doc.text("Loan Outstanding Statement", marginX + 13.5, 14.5);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
@@ -1287,7 +1309,7 @@ export const exportSchedulePDF = ({
     doc.setFontSize(7.2);
     doc.setTextColor(113, 128, 150);
     doc.text(
-      `Meridian Ledger  ·  Ref ${refId}  ·  All amounts in INR`,
+      `Loan Outstanding Statement  ·  Ref ${refId}  ·  All amounts in INR`,
       marginX,
       pageHeight - 7
     );

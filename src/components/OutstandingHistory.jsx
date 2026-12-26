@@ -5,7 +5,7 @@ import {
   formatINR,
   formatRate,
 } from "../utils/loanMath";
-import { CalendarIcon } from "./Icons";
+import { CalendarIcon, CheckIcon, PencilIcon, XIcon } from "./Icons";
 
 const W = 860;
 const H = 260;
@@ -24,11 +24,51 @@ const STATUS_BADGE = {
 export default function OutstandingHistory({
   history,
   onRecordPayment,
+  onUpdateEMI,
   manualStatuses = {},
-  statementRef,
 }) {
   const [hoverIdx, setHoverIdx] = useState(null);
+  const [editingYM, setEditingYM] = useState(null);
+  const [editValue, setEditValue] = useState("");
+  const [editError, setEditError] = useState("");
   const currentRowRef = useRef(null);
+  const emiInputRef = useRef(null);
+
+  const startEditingEMI = (row) => {
+    if (typeof onUpdateEMI !== "function" || row.source === "closed") return;
+    setEditingYM(row.ym);
+    setEditValue(row.emi > 0 ? String(row.emi) : "");
+    setEditError("");
+    window.requestAnimationFrame(() => {
+      if (emiInputRef.current) {
+        emiInputRef.current.focus();
+        emiInputRef.current.select();
+      }
+    });
+  };
+
+  const cancelEditingEMI = () => {
+    setEditingYM(null);
+    setEditValue("");
+    setEditError("");
+  };
+
+  const saveEditingEMI = (row) => {
+    const trimmed = editValue.trim();
+    if (!trimmed) {
+      setEditError("Enter a valid positive amount.");
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setEditError("Amount must be greater than ₹0.");
+      return;
+    }
+    onUpdateEMI(row.ym, parsed);
+    setEditingYM(null);
+    setEditValue("");
+    setEditError("");
+  };
 
   const {
     rows,
@@ -195,7 +235,7 @@ export default function OutstandingHistory({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4">
                 <div>
                   <div className="text-xs text-ink-muted">Opening O/S</div>
                   <div className="num text-sm font-semibold text-ink mt-1">
@@ -227,6 +267,16 @@ export default function OutstandingHistory({
                   </div>
                 </div>
                 <div>
+                  <div className="text-xs text-ink-muted">Interest due</div>
+                  <div
+                    className={`num text-sm font-semibold mt-1 ${
+                      currentMonthRow.interestDue > 0 ? "text-crimson" : "text-ink-muted"
+                    }`}
+                  >
+                    {formatINR(currentMonthRow.interestDue)}
+                  </div>
+                </div>
+                <div>
                   <div className="text-xs text-ink-muted">Balance</div>
                   <div className="num text-sm font-semibold text-ink mt-1">
                     {formatINR(currentMonthRow.closingBalance)}
@@ -241,11 +291,6 @@ export default function OutstandingHistory({
                   >
                     {formatINR(currentMonthRow.totalOS)}
                   </div>
-                  {currentMonthRow.interestDue > 0 && (
-                    <div className="num text-[11px] text-crimson mt-0.5">
-                      +{formatINR(currentMonthRow.interestDue)} int. due
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -490,14 +535,26 @@ export default function OutstandingHistory({
                       <span className="text-ink-muted">Interest</span>
                       <span className="text-ink">{formatINR(activeRow.interest)}</span>
                     </div>
-                    {activeRow.interestDue > 0 && (
-                      <div className="flex justify-between gap-4">
-                        <span className="text-crimson font-medium">Interest due</span>
-                        <span className="text-crimson font-semibold">
-                          {formatINR(activeRow.interestDue)}
-                        </span>
-                      </div>
-                    )}
+                    <div className="flex justify-between gap-4">
+                      <span
+                        className={
+                          activeRow.interestDue > 0
+                            ? "text-crimson font-medium"
+                            : "text-ink-muted"
+                        }
+                      >
+                        Interest due
+                      </span>
+                      <span
+                        className={
+                          activeRow.interestDue > 0
+                            ? "text-crimson font-semibold"
+                            : "text-ink-muted"
+                        }
+                      >
+                        {formatINR(activeRow.interestDue)}
+                      </span>
+                    </div>
                     <div className="flex justify-between gap-4 pt-2 border-t border-line">
                       <span className="text-ink-muted">Balance</span>
                       <span className="text-ink font-medium">
@@ -518,7 +575,7 @@ export default function OutstandingHistory({
 
           {/* Crisp White Month-wise Table */}
           <div className="print-scroll-reset overflow-x-auto max-h-[520px] overflow-y-auto ledger-scroll">
-            <table className="print-table min-w-[1020px] w-full border-collapse text-left">
+            <table className="print-table print-table-outstanding min-w-[1100px] w-full border-collapse text-left">
               <thead>
                 <tr className="bg-surface-alt border-b border-line text-[11px] font-semibold text-ink-muted">
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-left whitespace-nowrap">
@@ -530,7 +587,7 @@ export default function OutstandingHistory({
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
                     Applicable ROI
                   </th>
-                  <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
+                  <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap min-w-[168px]">
                     EMI amount
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
@@ -538,6 +595,12 @@ export default function OutstandingHistory({
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
                     Interest
+                  </th>
+                  <th
+                    title="Unpaid or carried-forward interest arrears included in Total O/S (Balance + Interest due)"
+                    className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap"
+                  >
+                    Interest due
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
                     Balance
@@ -620,7 +683,115 @@ export default function OutstandingHistory({
                       </td>
 
                       <td className="px-4 py-3.5 text-right num text-[13px] text-ink whitespace-nowrap">
-                        {row.emi > 0 ? formatINR(row.emi) : "—"}
+                        {editingYM === row.ym ? (
+                          <div className="print-hidden inline-flex flex-col items-end gap-1">
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                saveEditingEMI(row);
+                              }}
+                              className="inline-flex items-center gap-1"
+                              noValidate
+                            >
+                              <div className="relative inline-flex items-center">
+                                <span className="num pointer-events-none absolute inset-y-0 left-0 pl-2 flex items-center text-[11px] text-ink-muted">
+                                  ₹
+                                </span>
+                                <input
+                                  ref={emiInputRef}
+                                  type="number"
+                                  min="0.01"
+                                  step="any"
+                                  aria-label={`Edit EMI amount for ${row.monthLabel}`}
+                                  aria-invalid={Boolean(editError)}
+                                  value={editValue}
+                                  onChange={(e) => {
+                                    setEditValue(e.target.value);
+                                    if (editError) setEditError("");
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Escape") {
+                                      e.preventDefault();
+                                      cancelEditingEMI();
+                                    }
+                                  }}
+                                  placeholder="Amount"
+                                  className={`num no-spinner w-[92px] h-7 pl-4 pr-1.5 text-right text-[13px] font-medium rounded-md border focus:outline-none focus:ring-2 transition-colors ${
+                                    editError
+                                      ? "border-crimson bg-crimson-soft/40 text-ink focus:ring-crimson/20"
+                                      : "border-sky-primary bg-surface text-ink focus:ring-sky-primary/25"
+                                  }`}
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                aria-label={`Save EMI amount for ${row.monthLabel}`}
+                                title="Save (Enter)"
+                                className="h-7 w-7 inline-flex items-center justify-center rounded-md bg-soft-blue border border-powder-blue text-ink hover:bg-powder-blue transition-colors"
+                              >
+                                <CheckIcon className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelEditingEMI}
+                                aria-label={`Cancel editing EMI amount for ${row.monthLabel}`}
+                                title="Cancel (Esc)"
+                                className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-alt transition-colors"
+                              >
+                                <XIcon className="w-3.5 h-3.5" />
+                              </button>
+                            </form>
+                            {editError ? (
+                              <span
+                                role="alert"
+                                className="text-[10px] font-medium text-crimson whitespace-normal text-right leading-tight max-w-[160px]"
+                              >
+                                {editError}
+                              </span>
+                            ) : row.status !== "Paid" ? (
+                              <span className="text-[10px] text-ink-muted whitespace-normal text-right leading-tight max-w-[160px]">
+                                Status stays {row.status}; principal updates when Paid.
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : typeof onUpdateEMI === "function" && row.source !== "closed" ? (
+                          <button
+                            type="button"
+                            onClick={() => startEditingEMI(row)}
+                            onDoubleClick={() => startEditingEMI(row)}
+                            aria-label={`Edit EMI amount for ${row.monthLabel}, currently ${row.emi > 0 ? formatINR(row.emi) : "not set"}`}
+                            title={
+                              row.isModifiedEMI && row.scheduledEMI > 0
+                                ? `Modified EMI (Scheduled: ${formatINR(row.scheduledEMI)}) — Click to edit`
+                                : row.isModifiedEMI
+                                ? "Modified EMI — Click to edit"
+                                : "Click to edit EMI amount"
+                            }
+                            className={`print-hidden group/emi inline-flex items-center justify-end gap-1.5 px-2 py-1 rounded-md border transition-colors cursor-pointer ${
+                              row.isModifiedEMI
+                                ? "border-powder-blue bg-soft-blue/50 hover:bg-soft-blue"
+                                : "border-transparent hover:border-powder-blue hover:bg-soft-blue/60"
+                            }`}
+                          >
+                            {row.isModifiedEMI && (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-sky-primary shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="num text-[13px] text-ink">
+                              {row.emi > 0 ? formatINR(row.emi) : "—"}
+                            </span>
+                            <PencilIcon className="w-3 h-3 text-ink-muted group-hover/emi:text-ink opacity-50 group-hover/emi:opacity-100 transition-opacity shrink-0" />
+                          </button>
+                        ) : (
+                          <span className="print-hidden num text-[13px] text-ink">
+                            {row.emi > 0 ? formatINR(row.emi) : "—"}
+                          </span>
+                        )}
+                        <span className="print-cell-text num text-[13px] text-ink">
+                          {row.emi > 0 ? formatINR(row.emi) : "—"}
+                        </span>
                       </td>
 
                       <td className="px-4 py-3.5 text-right num text-[13px] font-medium whitespace-nowrap">
@@ -634,7 +805,44 @@ export default function OutstandingHistory({
                       </td>
 
                       <td className="px-4 py-3.5 text-right num text-[13px] text-ink-secondary whitespace-nowrap">
-                        {row.interest > 0 ? formatINR(row.interest) : "—"}
+                        {row.interest > 0 ? formatINR(row.interest) : formatINR(0)}
+                      </td>
+
+                      <td
+                        className={`px-4 py-3.5 text-right num text-[13px] whitespace-nowrap ${
+                          row.interestDue > 0 ? "bg-crimson-soft/30" : ""
+                        }`}
+                      >
+                        {row.interestDue > 0 ? (
+                          <div
+                            className="inline-flex flex-col items-end"
+                            title={
+                              row.status === "Paid" && row.carryForwardDue > 0
+                                ? `Brought-forward interest due (${formatINR(row.carryForwardDue)}) settled from this EMI`
+                                : row.carryForwardDue > 0
+                                ? `Brought forward ${formatINR(row.carryForwardDue)} + current month interest ${formatINR(row.interest)}`
+                                : `Unpaid interest for ${row.monthLabel}: ${formatINR(row.interestDue)}`
+                            }
+                          >
+                            <span className="font-semibold text-crimson">
+                              {formatINR(row.interestDue)}
+                            </span>
+                            <span className="print-hidden text-[10px] font-medium text-crimson/80 leading-none mt-0.5">
+                              {row.status === "Paid" && row.carryForwardDue > 0
+                                ? "B/F settled"
+                                : row.carryForwardDue > 0
+                                ? `B/F ${formatINR(row.carryForwardDue)}`
+                                : "Unpaid int."}
+                            </span>
+                          </div>
+                        ) : (
+                          <span
+                            title="No unpaid interest due for this month"
+                            className="text-ink-muted"
+                          >
+                            {formatINR(0)}
+                          </span>
+                        )}
                       </td>
 
                       <td className="px-4 py-3.5 text-right num text-[13px] font-medium text-ink whitespace-nowrap">
@@ -717,6 +925,16 @@ export default function OutstandingHistory({
                   <td className="px-4 py-3.5 text-right num text-ink-secondary whitespace-nowrap">
                     {formatINR(statementSummary.totalInterest)}
                   </td>
+                  <td
+                    title="Closing unpaid interest due included in Total O/S"
+                    className={`px-4 py-3.5 text-right num whitespace-nowrap ${
+                      statementSummary.closingInterestDue > 0
+                        ? "text-crimson"
+                        : "text-ink-muted"
+                    }`}
+                  >
+                    {formatINR(statementSummary.closingInterestDue)}
+                  </td>
                   <td className="px-4 py-3.5 text-right num text-ink-secondary whitespace-nowrap">
                     {formatINR(statementSummary.closingBalance)}
                   </td>
@@ -738,66 +956,61 @@ export default function OutstandingHistory({
           <div className="print-hidden px-6 py-4 border-t border-line bg-surface-subtle text-xs text-ink-muted leading-relaxed">
             Starts strictly from the EMI start date through {currentLabel} using the same underlying amortization schedule.{" "}
             <span className="font-medium text-ink">Total O/S = Balance + Interest due.</span>{" "}
-            Manual status edits stay synchronized across both views and are preserved.
+            Click any EMI amount or edit status inline — changes stay synchronized across both views without overwriting payment statuses.
           </div>
 
-          {/* Print-Only Compact Financial Summary Block (keeps short statements on 1 A4 page) */}
-          <div className="print-only print-summary-block rounded border border-powder-blue bg-surface-subtle px-3 py-2 border-l-[3px] border-l-sky-primary">
-            <div className="text-[6.8pt] font-bold tracking-wide text-ink uppercase mb-1.5">
-              Financial Summary
+          {/* Print-Only Financial Summary (exactly five engine-driven fields) */}
+          <div className="print-only print-summary-block rounded border border-powder-blue bg-surface-subtle px-3 py-2 border-l-[3px] border-l-royal">
+            <div className="text-[6.6pt] font-bold tracking-wider text-indigo uppercase mb-1.5">
+              FINANCIAL SUMMARY
             </div>
-            <div className="grid grid-cols-5 gap-3 pb-1.5 border-b border-line">
-              <div>
-                <div className="text-[6.2pt] text-ink-muted leading-tight">Total principal paid</div>
-                <div className="num text-[8.6pt] font-bold text-ink leading-tight mt-0.5">
+            <div className="grid grid-cols-5 gap-2.5">
+              <div className="min-w-0">
+                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
+                  Total EMI Amount
+                </div>
+                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
+                  {formatINR(statementSummary.totalEMI)}
+                </div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
+                  Total Principal Amount Paid
+                </div>
+                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
                   {formatINR(statementSummary.totalPrincipal)}
                 </div>
               </div>
-              <div>
-                <div className="text-[6.2pt] text-ink-muted leading-tight">Total interest</div>
-                <div className="num text-[8.6pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.totalInterest)}
+              <div className="min-w-0">
+                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
+                  Total Interest Paid
+                </div>
+                <div className="num text-[8.2pt] font-bold text-ink leading-tight mt-0.5">
+                  {formatINR(statementSummary.totalInterestPaid)}
                 </div>
               </div>
-              <div>
-                <div className="text-[6.2pt] text-ink-muted leading-tight">Outstanding principal</div>
-                <div className="num text-[8.6pt] font-bold text-ink leading-tight mt-0.5">
-                  {formatINR(statementSummary.closingBalance)}
+              <div className="min-w-0">
+                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
+                  Total Interest Due
                 </div>
-              </div>
-              <div>
-                <div className="text-[6.2pt] text-ink-muted leading-tight">Outstanding interest</div>
                 <div
-                  className={`num text-[8.6pt] font-bold leading-tight mt-0.5 ${
-                    statementSummary.closingInterestDue > 0 ? "text-crimson" : "text-ink"
+                  className={`num text-[8.2pt] font-bold leading-tight mt-0.5 ${
+                    statementSummary.closingInterestDue > 0
+                      ? "text-crimson"
+                      : "text-ink"
                   }`}
                 >
                   {formatINR(statementSummary.closingInterestDue)}
                 </div>
               </div>
-              <div>
-                <div className="text-[6.2pt] text-ink-muted leading-tight">Total O/S</div>
-                <div
-                  className={`num text-[9pt] font-bold leading-tight mt-0.5 ${
-                    statementSummary.closingInterestDue > 0 ? "text-crimson" : "text-ink"
-                  }`}
-                >
-                  {formatINR(statementSummary.closingTotalOS)}
+              <div className="min-w-0">
+                <div className="text-[5.9pt] text-ink-muted leading-tight break-words">
+                  Total Outstanding Balance
+                </div>
+                <div className="num text-[8.2pt] font-bold text-indigo leading-tight mt-0.5">
+                  {formatINR(statementSummary.closingBalance)}
                 </div>
               </div>
-            </div>
-            <div className="pt-1.5 flex items-center justify-between text-[6.8pt] text-ink-secondary">
-              <span className="num">
-                Payment status breakdown: &nbsp;
-                Paid: {statementSummary.paidCount} &nbsp;|&nbsp;
-                Pending: {statementSummary.pendingCount} &nbsp;|&nbsp;
-                Overdue: {statementSummary.overdueCount} &nbsp;|&nbsp;
-                No Payment: {statementSummary.noPaymentCount}
-                {statementSummary.closedCount > 0 && ` | Closed: ${statementSummary.closedCount}`}
-              </span>
-              <span className="text-ink-muted">
-                Meridian Ledger{statementRef ? ` · Ref ${statementRef}` : ""} · All amounts in INR
-              </span>
             </div>
           </div>
         </>

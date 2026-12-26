@@ -3,29 +3,33 @@
 @tailwind utilities;
 
 :root {
-  /* Private Banking Soft-Blue & White Design Tokens (white-dominant ~85% / soft blue ~15%) */
-  --color-canvas: 248 250 252;          /* #F8FAFC Main background */
-  --color-surface: 255 255 255;         /* #FFFFFF Primary surfaces */
-  --color-surface-subtle: 252 253 255;  /* #FCFDFF Quiet rail tint */
-  --color-surface-alt: 246 248 251;     /* #F6F8FB Whisper header band */
+  /* Royal Blue & Deep Indigo Design Tokens (BharathRatha-inspired; white-dominant cards/tables) */
+  --color-canvas: 244 247 252;          /* #F4F7FC Main background */
+  --color-surface: 255 255 255;         /* #FFFFFF Card background */
+  --color-surface-subtle: 249 251 255;  /* #F9FBFF Quiet rail tint */
+  --color-surface-alt: 239 244 252;     /* #EFF4FC Subtle table header band */
   --color-surface-elevated: 255 255 255;/* #FFFFFF Popovers / tooltips */
-  --color-soft-blue: 234 243 252;       /* #EAF3FC Soft blue */
-  --color-powder-blue: 216 233 248;     /* #D8E9F8 Powder blue */
-  --color-light-blue: 240 246 252;      /* #F0F6FC Hairline hover wash */
-  --color-sky-primary: 143 184 218;     /* #8FB8DA Blue accent (bars, active rules) */
-  --color-sky-hover: 196 219 240;       /* #C4DBF0 Subtle hover */
-  --color-sky-secondary: 216 233 248;   /* #D8E9F8 Powder blue */
-  --color-accent: 143 184 218;          /* #8FB8DA Blue accent */
-  --color-accent-hover: 112 155 194;    /* #709BC2 Deeper hover */
-  --color-accent-soft: 234 243 252;     /* #EAF3FC Soft blue wash */
-  --color-deep-blue: 38 56 75;          /* #26384B Deep slate (interest / primary action) */
-  --color-ink: 38 56 75;                /* #26384B Deep slate primary ink */
-  --color-ink-secondary: 74 92 111;     /* #4A5C6F Refined slate body ink */
-  --color-ink-muted: 113 128 150;       /* #718096 Secondary text */
-  --color-line: 230 236 242;            /* #E6ECF2 Fine architectural border */
-  --color-line-strong: 209 219 229;     /* #D1DBE5 Emphasized rule */
-  --color-brass: 38 56 75;              /* #26384B Deep slate */
-  --color-brass-soft: 234 243 252;      /* #EAF3FC */
+  --color-soft-blue: 234 242 255;       /* #EAF2FF Light Blue Surface */
+  --color-powder-blue: 206 221 247;     /* #CEDDF7 Soft highlighted border */
+  --color-light-blue: 234 242 255;      /* #EAF2FF Selected / hover wash */
+  --color-royal: 32 81 213;             /* #2051D5 Royal Blue */
+  --color-royal-hover: 65 105 216;      /* #4169D8 Secondary Blue */
+  --color-indigo: 48 45 131;            /* #302D83 Deep Indigo */
+  --color-gold: 213 182 106;            /* #D5B66A Subtle Gold Accent */
+  --color-sky-primary: 32 81 213;       /* #2051D5 Royal Blue (principal bars, rules) */
+  --color-sky-hover: 65 105 216;        /* #4169D8 Secondary Blue */
+  --color-sky-secondary: 206 221 247;   /* #CEDDF7 */
+  --color-accent: 32 81 213;            /* #2051D5 Royal Blue */
+  --color-accent-hover: 65 105 216;     /* #4169D8 Secondary Blue */
+  --color-accent-soft: 234 242 255;     /* #EAF2FF Light Blue Surface */
+  --color-deep-blue: 48 45 131;         /* #302D83 Deep Indigo (interest / accents) */
+  --color-ink: 38 52 77;                /* #26344D Primary Text */
+  --color-ink-secondary: 68 85 112;     /* #445570 Refined body slate */
+  --color-ink-muted: 113 128 150;       /* #718096 Secondary Text */
+  --color-line: 220 229 242;            /* #DCE5F2 Borders */
+  --color-line-strong: 194 208 228;     /* #C2D0E4 Emphasized rule */
+  --color-brass: 213 182 106;           /* #D5B66A Subtle Gold Accent */
+  --color-brass-soft: 251 247 235;      /* #FBF7EB Whisper gold tint */
 
   /* Restrained Semantic Status Palette */
   --color-paid: 28 101 66;              /* #1C6542 Deep muted emerald */
@@ -43,29 +47,33 @@
 }
 
 .dark {
-  /* Private Banking Obsidian Companion */
-  --color-canvas: 15 22 31;
-  --color-surface: 21 30 42;
-  --color-surface-subtle: 18 27 38;
-  --color-surface-alt: 26 37 51;
-  --color-surface-elevated: 30 42 58;
-  --color-soft-blue: 33 49 69;
-  --color-powder-blue: 44 65 90;
-  --color-light-blue: 27 40 56;
-  --color-sky-primary: 143 184 218;
-  --color-sky-hover: 164 199 228;
-  --color-sky-secondary: 54 78 104;
-  --color-accent: 143 184 218;
-  --color-accent-hover: 164 199 228;
-  --color-accent-soft: 33 49 69;
-  --color-deep-blue: 216 233 248;
-  --color-ink: 237 242 247;
-  --color-ink-secondary: 188 202 216;
-  --color-ink-muted: 138 154 173;
-  --color-line: 40 54 72;
-  --color-line-strong: 58 76 99;
-  --color-brass: 216 233 248;
-  --color-brass-soft: 33 49 69;
+  /* Royal Indigo Obsidian Companion */
+  --color-canvas: 14 19 34;
+  --color-surface: 21 28 48;
+  --color-surface-subtle: 18 24 42;
+  --color-surface-alt: 27 36 60;
+  --color-surface-elevated: 31 41 68;
+  --color-soft-blue: 30 44 82;
+  --color-powder-blue: 48 67 118;
+  --color-light-blue: 27 40 72;
+  --color-royal: 79 124 240;
+  --color-royal-hover: 103 144 244;
+  --color-indigo: 162 170 247;
+  --color-gold: 213 182 106;
+  --color-sky-primary: 79 124 240;
+  --color-sky-hover: 103 144 244;
+  --color-sky-secondary: 48 67 118;
+  --color-accent: 79 124 240;
+  --color-accent-hover: 103 144 244;
+  --color-accent-soft: 30 44 82;
+  --color-deep-blue: 155 162 242;
+  --color-ink: 237 242 250;
+  --color-ink-secondary: 192 203 224;
+  --color-ink-muted: 141 156 184;
+  --color-line: 40 53 84;
+  --color-line-strong: 58 75 114;
+  --color-brass: 213 182 106;
+  --color-brass-soft: 54 46 28;
 
   --color-paid: 129 208 166;
   --color-paid-soft: 22 47 36;
@@ -95,17 +103,12 @@
     margin: 0;
     min-height: 100vh;
     background-color: rgb(var(--color-canvas));
-    /* Ultra-quiet ambient wash purely so selective glass headers/selectors reveal subtle depth */
-    background-image:
-      radial-gradient(ellipse 65% 40% at 15% 0%, rgba(234, 243, 252, 0.55), transparent 60%),
-      radial-gradient(ellipse 50% 35% at 88% 4%, rgba(216, 233, 248, 0.25), transparent 60%);
-    background-attachment: fixed;
+    background-image: none;
     transition: background-color 200ms ease, color 200ms ease;
   }
 
   .dark body {
-    background-image:
-      radial-gradient(ellipse 65% 40% at 15% 0%, rgba(143, 184, 218, 0.08), transparent 60%);
+    background-image: none;
   }
 
   h1, h2, .font-heading {
@@ -118,60 +121,59 @@
     font-variant-numeric: tabular-nums lining-nums;
   }
 
-  /* Selective Glassmorphism (Header, Floating Elements, View Selector, Selected Highlights) */
+  /* Signature Royal Blue to Deep Indigo Header Gradient (with subtle gold hairline) */
+  .royal-header {
+    background: linear-gradient(110deg, #2051d5 0%, #302d83 100%);
+    border-bottom: 2px solid rgba(213, 182, 106, 0.72);
+    box-shadow: 0 2px 10px rgba(48, 45, 131, 0.14);
+  }
+
+  .dark .royal-header {
+    background: linear-gradient(110deg, #1b3fb0 0%, #221f66 100%);
+    border-bottom: 2px solid rgba(213, 182, 106, 0.55);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Clean White-Dominant Surface Cards (restrained elevation; avoids heavy glassmorphism) */
   .glass-header {
-    background: rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: rgb(var(--color-surface));
     border-bottom: 1px solid rgb(var(--color-line));
   }
 
   .dark .glass-header {
-    background: rgba(15, 22, 31, 0.8);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: rgb(var(--color-surface));
     border-bottom: 1px solid rgb(var(--color-line));
   }
 
   .glass-card {
-    background: rgba(255, 255, 255, 0.74);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.88);
-    box-shadow:
-      0 6px 24px rgba(38, 56, 75, 0.045),
-      0 0 0 1px rgba(230, 236, 242, 0.9);
+    background: rgb(var(--color-surface));
+    border: 1px solid rgb(var(--color-line));
+    box-shadow: 0 1px 3px rgba(38, 52, 77, 0.04), 0 6px 18px -12px rgba(48, 45, 131, 0.08);
   }
 
   .dark .glass-card {
-    background: rgba(21, 30, 42, 0.74);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(143, 184, 218, 0.14);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+    background: rgb(var(--color-surface));
+    border: 1px solid rgb(var(--color-line));
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   }
 
   .glass-float {
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: rgb(var(--color-surface-elevated));
     border: 1px solid rgb(var(--color-line));
-    box-shadow: 0 14px 36px rgba(38, 56, 75, 0.12), 0 2px 6px rgba(38, 56, 75, 0.04);
+    box-shadow: 0 10px 28px rgba(38, 52, 77, 0.12), 0 2px 6px rgba(48, 45, 131, 0.05);
   }
 
   .dark .glass-float {
-    background: rgba(30, 42, 58, 0.95);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: rgb(var(--color-surface-elevated));
     border: 1px solid rgb(var(--color-line-strong));
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   }
 
   /* Crisp Architectural White Sheet (Unified Split Panel & Data Ledgers) */
   .sheet {
     background: rgb(var(--color-surface));
     border: 1px solid rgb(var(--color-line));
-    box-shadow: 0 1px 2px rgba(38, 56, 75, 0.025), 0 10px 30px -18px rgba(38, 56, 75, 0.09);
+    box-shadow: 0 1px 2px rgba(38, 52, 77, 0.03), 0 8px 24px -16px rgba(48, 45, 131, 0.09);
   }
 
   /* Uniform refined banking input base */
@@ -187,8 +189,8 @@
   }
   .field-control:focus {
     outline: none;
-    border-color: rgb(var(--color-sky-primary));
-    box-shadow: 0 0 0 3px rgba(143, 184, 218, 0.22);
+    border-color: rgb(var(--color-royal));
+    box-shadow: 0 0 0 3px rgb(var(--color-royal) / 0.14);
   }
 
   input[type="number"].no-spinner::-webkit-outer-spin-button,
@@ -263,21 +265,21 @@
   animation: pulseRing 2.1s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
-/* Print Statement Layout (A4 Landscape Institutional Statement) */
+/* Print Statement Layout (A4 Portrait Institutional Statement) */
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 9mm 10mm 11mm 10mm;
+    size: A4 portrait;
+    margin: 10mm 8mm 12mm 8mm;
     @bottom-left {
-      content: "Meridian Ledger  ·  All amounts in INR";
+      content: "Loan Outstanding Statement  ·  All amounts in INR";
       font-family: "Inter", system-ui, sans-serif;
-      font-size: 7pt;
+      font-size: 6.5pt;
       color: #718096;
     }
     @bottom-right {
       content: "Page " counter(page) " of " counter(pages);
       font-family: "Inter", system-ui, sans-serif;
-      font-size: 7pt;
+      font-size: 6.5pt;
       color: #718096;
     }
   }
@@ -293,23 +295,26 @@
   .dark body {
     background: #ffffff !important;
     background-image: none !important;
-    color: #26384b !important;
-    font-size: 8.5pt !important;
+    color: #26344d !important;
+    font-size: 8pt !important;
     line-height: 1.25 !important;
     --color-canvas: 255 255 255;
     --color-surface: 255 255 255;
-    --color-surface-subtle: 248 250 252;
-    --color-surface-alt: 246 248 251;
-    --color-soft-blue: 234 243 252;
-    --color-powder-blue: 216 233 248;
-    --color-ink: 38 56 75;
-    --color-ink-secondary: 74 92 111;
+    --color-surface-subtle: 249 251 255;
+    --color-surface-alt: 239 244 252;
+    --color-soft-blue: 234 242 255;
+    --color-powder-blue: 206 221 247;
+    --color-ink: 38 52 77;
+    --color-ink-secondary: 68 85 112;
     --color-ink-muted: 113 128 150;
-    --color-line: 230 236 242;
-    --color-line-strong: 209 219 229;
-    --color-sky-primary: 143 184 218;
-    --color-deep-blue: 38 56 75;
-    --color-accent: 143 184 218;
+    --color-line: 220 229 242;
+    --color-line-strong: 194 208 228;
+    --color-sky-primary: 32 81 213;
+    --color-deep-blue: 48 45 131;
+    --color-royal: 32 81 213;
+    --color-indigo: 48 45 131;
+    --color-gold: 213 182 106;
+    --color-accent: 32 81 213;
     --color-paid: 28 101 66;
     --color-amber: 148 94 14;
     --color-crimson: 158 44 50;
@@ -318,6 +323,7 @@
 
   main {
     max-width: 100% !important;
+    width: 100% !important;
     padding: 0 !important;
     margin: 0 !important;
   }
@@ -343,7 +349,7 @@
     background: #ffffff !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    border: 1px solid #e6ecf2 !important;
+    border: 1px solid #dce5f2 !important;
     box-shadow: none !important;
     border-radius: 4px !important;
   }
@@ -361,9 +367,10 @@
   .print-table {
     width: 100% !important;
     min-width: 0 !important;
+    table-layout: fixed !important;
     border-collapse: collapse !important;
-    border: 0.75pt solid #dce6f0 !important;
-    font-size: 8pt !important;
+    border: 0.75pt solid #dce5f2 !important;
+    font-size: 6.6pt !important;
     line-height: 1.2 !important;
   }
 
@@ -375,39 +382,95 @@
     display: table-row-group !important;
   }
 
-  /* Override nested Tailwind text-[13px] utilities so 12-month statements stay crisp & single-page */
+  /* Override nested Tailwind text-[13px], w-*, min-w-*, and nowrap rules for A4 Portrait fit */
+  .print-table th,
+  .print-table td {
+    width: auto !important;
+    min-width: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+  }
+
   .print-table th,
   .print-table td,
   .print-table td span,
   .print-table td div {
-    font-size: 7.8pt !important;
+    font-size: 6.6pt !important;
     line-height: 1.2 !important;
   }
 
   .print-table thead th {
     position: static !important;
-    background: #eaf3fc !important;
-    color: #26384b !important;
-    font-size: 7.2pt !important;
+    background: #eaf2ff !important;
+    color: #26344d !important;
+    font-size: 6.3pt !important;
     font-weight: 600 !important;
-    padding: 4.5px 6px !important;
-    border-bottom: 1.5pt solid #8fb8da !important;
-    white-space: nowrap !important;
+    line-height: 1.15 !important;
+    padding: 4px 3px !important;
+    border-bottom: 1.5pt solid #2051d5 !important;
+    vertical-align: bottom !important;
   }
 
   .print-table tbody td {
-    padding: 3.5px 6px !important;
-    border-bottom: 0.5pt solid #e6ecf2 !important;
+    padding: 3.5px 3px !important;
+    border-bottom: 0.5pt solid #dce5f2 !important;
     vertical-align: middle !important;
   }
 
   .print-table tfoot td {
-    padding: 4.5px 6px !important;
-    background: #f6f8fb !important;
-    border-top: 1pt solid #8fb8da !important;
+    padding: 4px 3px !important;
+    background: #eff4fc !important;
+    border-top: 1pt solid #2051d5 !important;
     border-bottom: none !important;
-    font-size: 7.8pt !important;
+    font-size: 6.6pt !important;
+    font-weight: 600 !important;
   }
+
+  /* Balanced A4 Portrait column proportions (sum = 100% of 194mm printable width) */
+  .print-table-scheduler th:nth-child(1),
+  .print-table-scheduler td:nth-child(1) { width: 5% !important; }
+  .print-table-scheduler th:nth-child(2),
+  .print-table-scheduler td:nth-child(2) { width: 9% !important; }
+  .print-table-scheduler th:nth-child(3),
+  .print-table-scheduler td:nth-child(3) { width: 7% !important; }
+  .print-table-scheduler th:nth-child(4),
+  .print-table-scheduler td:nth-child(4) { width: 11% !important; }
+  .print-table-scheduler th:nth-child(5),
+  .print-table-scheduler td:nth-child(5) { width: 9.5% !important; }
+  .print-table-scheduler th:nth-child(6),
+  .print-table-scheduler td:nth-child(6) { width: 9.5% !important; }
+  .print-table-scheduler th:nth-child(7),
+  .print-table-scheduler td:nth-child(7) { width: 8.5% !important; }
+  .print-table-scheduler th:nth-child(8),
+  .print-table-scheduler td:nth-child(8) { width: 8.5% !important; }
+  .print-table-scheduler th:nth-child(9),
+  .print-table-scheduler td:nth-child(9) { width: 11% !important; }
+  .print-table-scheduler th:nth-child(10),
+  .print-table-scheduler td:nth-child(10) { width: 11% !important; }
+  .print-table-scheduler th:nth-child(11),
+  .print-table-scheduler td:nth-child(11) { width: 10% !important; }
+
+  .print-table-outstanding th:nth-child(1),
+  .print-table-outstanding td:nth-child(1) { width: 14% !important; }
+  .print-table-outstanding th:nth-child(2),
+  .print-table-outstanding td:nth-child(2) { width: 11% !important; }
+  .print-table-outstanding th:nth-child(3),
+  .print-table-outstanding td:nth-child(3) { width: 7.5% !important; }
+  .print-table-outstanding th:nth-child(4),
+  .print-table-outstanding td:nth-child(4) { width: 9.5% !important; }
+  .print-table-outstanding th:nth-child(5),
+  .print-table-outstanding td:nth-child(5) { width: 9.5% !important; }
+  .print-table-outstanding th:nth-child(6),
+  .print-table-outstanding td:nth-child(6) { width: 8.5% !important; }
+  .print-table-outstanding th:nth-child(7),
+  .print-table-outstanding td:nth-child(7) { width: 8.5% !important; }
+  .print-table-outstanding th:nth-child(8),
+  .print-table-outstanding td:nth-child(8) { width: 10.5% !important; }
+  .print-table-outstanding th:nth-child(9),
+  .print-table-outstanding td:nth-child(9) { width: 11% !important; }
+  .print-table-outstanding th:nth-child(10),
+  .print-table-outstanding td:nth-child(10) { width: 10% !important; }
 
   .print-table tr {
     break-inside: avoid !important;
@@ -427,6 +490,12 @@
     margin-top: 8px !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+
+  .print-overview-footer {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   .animate-fade-up {

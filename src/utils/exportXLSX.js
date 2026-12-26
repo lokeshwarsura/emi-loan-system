@@ -364,7 +364,7 @@ const buildSummarySheetXml = ({
   };
 
   // Title banner
-  pushRow([cellStr(r, 0, `Meridian Ledger — ${docTitle}`, S.TITLE), cellBlank(r, 1, S.TITLE)], 30);
+  pushRow([cellStr(r, 0, `Loan Outstanding Statement — ${docTitle}`, S.TITLE), cellBlank(r, 1, S.TITLE)], 30);
   merges.push(`A${r - 1}:B${r - 1}`);
   pushRow(
     [
@@ -402,7 +402,7 @@ const buildSummarySheetXml = ({
   // Section 1: Loan Information
   pushSection("LOAN INFORMATION");
   const loanInfoRows = [
-    ["Application Name", "Meridian Ledger", "text"],
+    ["Application Name", "Loan Outstanding Statement", "text"],
     ["Statement Type", statementLabel, "text"],
     ["Statement Reference", refId, "text"],
     ["Generated On", generatedAt, "text"],
@@ -475,7 +475,7 @@ const buildSummarySheetXml = ({
       cellStr(
         r,
         0,
-        "Note: All monetary values in this workbook are stored as true numeric cells in INR (₹), matching Meridian Ledger's calculation engine exactly. Total Interest Due reflects the closing unpaid balance without double-counting carried-forward arrears.",
+        "Note: All monetary values in this workbook are stored as true numeric cells in INR (₹), matching Loan Outstanding Statement's calculation engine exactly. Total Interest Due reflects the closing unpaid balance without double-counting carried-forward arrears.",
         S.SUM_NOTE
       ),
       cellBlank(r, 1, S.PLAIN),
