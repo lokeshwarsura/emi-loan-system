@@ -7,11 +7,20 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:check": "node server/scripts/check-db.js",
+    "db:migrate": "node server/scripts/migrate.js",
+    "admin:create-user": "node server/scripts/create-admin.js"
+  },
+  "engines": {
+    "node": ">=22"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@node-rs/argon2": "^2.2.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",
+    "qrcode": "^1.5.4",
     "react": "^19.2.6",
     "react-dom": "^19.2.6"
   },

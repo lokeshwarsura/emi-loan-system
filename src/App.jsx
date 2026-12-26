@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AmortizationCharts from "./components/AmortizationCharts";
-import ChangePinModal from "./components/ChangePinModal";
 import CustomerDetailsPrintModal from "./components/CustomerDetailsPrintModal";
 import FilterBar from "./components/FilterBar";
 import Header from "./components/Header";
 import KpiStrip from "./components/KpiStrip";
 import LoanForm from "./components/LoanForm";
+import LoginScreen from "./components/LoginScreen";
 import OutstandingHistory from "./components/OutstandingHistory";
-import PinScreen from "./components/PinScreen";
 import PrintFinancialSummary from "./components/PrintFinancialSummary";
 import RevisedEmiDetails from "./components/RevisedEmiDetails";
 import ScheduleTable from "./components/ScheduleTable";
-import { getInactivityTimeoutMs } from "./utils/pinAccess";
+import SecuritySettingsModal from "./components/SecuritySettingsModal";
+import {
+  fetchSession,
+  lockSession,
+  logoutSession,
+} from "./utils/authApi";
 import {
   buildOutstandingHistory,
   buildSchedule,
@@ -53,11 +57,18 @@ function getInitialTheme() {
   }
 }
 
+// Matches local server-side SESSION_IDLE_MINUTES (15 minutes)
+const CLIENT_IDLE_LOCK_MS = 15 * 60 * 1000;
+
 export default function App() {
-  // THEME (shared across PIN screen and unlocked workspace)
+  // THEME (shared across authentication screen and unlocked workspace)
   const [darkMode, setDarkMode] = useState(getInitialTheme);
-  // In-memory unlock flag only — refreshing the page always requires PIN entry again
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  // Server-enforced auth state (fail-closed: never unlocked without server confirmation)
+  const [authChecking, setAuthChecking] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authStage, setAuthStage] = useState(null);
+  const [authUser, setAuthUser] = useState(null);
+  const [authNotice, setAuthNotice] = useState("");
 
   useEffect(() => {
     const root = document.documentElement;
@@ -73,16 +84,61 @@ export default function App() {
     }
   }, [darkMode]);
 
-  // Optional inactivity auto-lock while unlocked
-  useEffect(() => {
-    if (!isUnlocked) return;
-    const timeoutMs = getInactivityTimeoutMs();
-    if (timeoutMs <= 0) return;
+  const resetAuthToLogin = useCallback((notice = "") => {
+    setIsAuthenticated(false);
+    setAuthUser(null);
+    setAuthStage(null);
+    setAuthNotice(notice);
+  }, []);
 
-    let timerId = window.setTimeout(() => setIsUnlocked(false), timeoutMs);
+  // Verify existing HttpOnly server session on initial load & refresh
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const res = await fetchSession();
+      if (!active) return;
+      if (res.ok && res.data?.authenticated) {
+        setIsAuthenticated(true);
+        setAuthUser(res.data.user || null);
+        setAuthStage("authenticated");
+      } else {
+        setIsAuthenticated(false);
+        setAuthUser(null);
+        setAuthStage(res.data?.stage || null);
+        if (res.status === 503 || res.status === 0) {
+          setAuthNotice(res.data?.error || "Authentication service unavailable.");
+        }
+      }
+      setAuthChecking(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLock = useCallback(async () => {
+    await lockSession();
+    resetAuthToLogin("Session locked. Sign in again to continue.");
+  }, [resetAuthToLogin]);
+
+  const handleLogout = useCallback(async () => {
+    await logoutSession();
+    resetAuthToLogin("You have been logged out.");
+  }, [resetAuthToLogin]);
+
+  // Client inactivity auto-lock synced with server 15-minute session idle expiry
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let timerId = window.setTimeout(() => {
+      handleLock();
+    }, CLIENT_IDLE_LOCK_MS);
+
     const resetTimer = () => {
       window.clearTimeout(timerId);
-      timerId = window.setTimeout(() => setIsUnlocked(false), timeoutMs);
+      timerId = window.setTimeout(() => {
+        handleLock();
+      }, CLIENT_IDLE_LOCK_MS);
     };
 
     const events = ["pointerdown", "keydown", "touchstart", "scroll"];
@@ -94,30 +150,59 @@ export default function App() {
       window.clearTimeout(timerId);
       events.forEach((evt) => window.removeEventListener(evt, resetTimer));
     };
-  }, [isUnlocked]);
+  }, [handleLock, isAuthenticated]);
 
-  const handleLock = () => setIsUnlocked(false);
-
-  if (!isUnlocked) {
+  if (authChecking) {
     return (
-      <PinScreen
+      <div className="min-h-screen flex items-center justify-center bg-canvas px-4">
+        <div className="rounded-2xl bg-surface border border-line shadow-ledger px-8 py-6 text-center">
+          <div className="text-sm font-semibold text-indigo">Loan Outstanding Statement</div>
+          <p className="text-xs text-ink-muted mt-1">Verifying secure session…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <LoginScreen
+        key={`${authStage || "login"}:${authNotice}`}
+        initialStage={authStage}
+        initialNotice={authNotice}
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((d) => !d)}
-        onUnlock={() => setIsUnlocked(true)}
+        onAuthenticated={(payload) => {
+          setAuthNotice("");
+          setAuthUser(payload?.user || null);
+          setAuthStage("authenticated");
+          setIsAuthenticated(true);
+        }}
       />
     );
   }
 
   return (
     <LedgerWorkspace
+      user={authUser}
+      onUserUpdated={setAuthUser}
       darkMode={darkMode}
       onToggleTheme={() => setDarkMode((d) => !d)}
       onLock={handleLock}
+      onLogout={handleLogout}
+      onRequireReauth={resetAuthToLogin}
     />
   );
 }
 
-function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
+function LedgerWorkspace({
+  user,
+  onUserUpdated,
+  darkMode,
+  onToggleTheme,
+  onLock,
+  onLogout,
+  onRequireReauth,
+}) {
 
   // LOAN DETAILS
   const [loanAmount, setLoanAmount] = useState(DEFAULT_LOAN.loanAmount);
@@ -225,21 +310,14 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   const [printCustomerDetails, setPrintCustomerDetails] = useState([]);
 
-  // CHANGE PIN DIALOG & TRANSIENT CONFIRMATION TOAST
-  const [showChangePinModal, setShowChangePinModal] = useState(false);
-  const [pinNotice, setPinNotice] = useState("");
+  // SECURITY SETTINGS DIALOG
+  const [showSecuritySettings, setShowSecuritySettings] = useState(false);
 
   // REVISED EMI DETAILS (toggleable standalone section; never modifies existing EMI schedule)
   const [revisedEmiEnabled, setRevisedEmiEnabled] = useState(false);
   const [revisedInstalments, setRevisedInstalments] = useState("");
   const [revisedEffectiveMonth, setRevisedEffectiveMonth] = useState("");
   const [revisedPaidOn, setRevisedPaidOn] = useState("");
-
-  useEffect(() => {
-    if (!pinNotice) return;
-    const timer = window.setTimeout(() => setPinNotice(""), 4000);
-    return () => window.clearTimeout(timer);
-  }, [pinNotice]);
 
   // Clear transient print details once browser printing finishes
   useEffect(() => {
@@ -688,7 +766,9 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
         activeView={activeView}
         darkMode={darkMode}
         onToggleTheme={onToggleTheme}
-        onOpenChangePin={() => setShowChangePinModal(true)}
+        user={user}
+        onOpenSecuritySettings={() => setShowSecuritySettings(true)}
+        onLogout={onLogout}
         onLock={onLock}
         onPrint={handlePrint}
         onExportCSV={handleExportCSV}
@@ -893,24 +973,17 @@ function LedgerWorkspace({ darkMode, onToggleTheme, onLock }) {
         />
       )}
 
-      {showChangePinModal && (
-        <ChangePinModal
-          onCancel={() => setShowChangePinModal(false)}
-          onSuccess={(message) => {
-            setShowChangePinModal(false);
-            setPinNotice(message);
+      {showSecuritySettings && (
+        <SecuritySettingsModal
+          user={user}
+          onClose={() => setShowSecuritySettings(false)}
+          onLogout={onLogout}
+          onRequireReauth={(msg) => {
+            setShowSecuritySettings(false);
+            onRequireReauth(msg);
           }}
+          onUserUpdated={onUserUpdated}
         />
-      )}
-
-      {pinNotice && (
-        <div
-          role="status"
-          className="print-hidden fixed bottom-5 right-5 z-50 rounded-xl bg-surface border border-paid-line shadow-ledger-lg px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-paid"
-        >
-          <span className="w-2 h-2 rounded-full bg-paid shrink-0" />
-          <span>{pinNotice}</span>
-        </div>
       )}
     </div>
   );

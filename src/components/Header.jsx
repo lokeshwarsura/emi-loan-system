@@ -19,7 +19,9 @@ export default function Header({
   activeView = "scheduler",
   darkMode,
   onToggleTheme,
-  onOpenChangePin,
+  user = null,
+  onOpenSecuritySettings,
+  onLogout,
   onLock,
   onPrint,
   onExportCSV,
@@ -168,7 +170,7 @@ export default function Header({
             )}
           </button>
 
-          {onOpenChangePin && (
+          {onOpenSecuritySettings && (
             <div ref={settingsRef} className="relative">
               <button
                 type="button"
@@ -186,23 +188,43 @@ export default function Header({
                 <div
                   role="menu"
                   aria-label="Settings menu"
-                  className="absolute right-0 mt-2 w-48 rounded-xl bg-surface border border-line shadow-ledger-lg overflow-hidden z-50"
+                  className="absolute right-0 mt-2 w-56 rounded-xl bg-surface border border-line shadow-ledger-lg overflow-hidden z-50"
                 >
-                  <div className="px-3.5 py-2 border-b border-line bg-surface-subtle text-[10px] font-semibold tracking-wider uppercase text-ink-muted">
-                    Settings · Security
+                  <div className="px-3.5 py-2 border-b border-line bg-surface-subtle">
+                    <div className="text-[10px] font-semibold tracking-wider uppercase text-ink-muted">
+                      Settings · Security
+                    </div>
+                    {user?.username && (
+                      <div className="text-xs font-semibold text-ink truncate mt-0.5">
+                        {user.username}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
                       setSettingsOpen(false);
-                      onOpenChangePin();
+                      onOpenSecuritySettings();
                     }}
                     className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left text-xs font-medium text-ink hover:bg-soft-blue hover:text-indigo transition-colors"
                   >
                     <LockIcon className="w-3.5 h-3.5 text-royal shrink-0" />
-                    <span>Change PIN</span>
+                    <span>Security Settings</span>
                   </button>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onLogout();
+                      }}
+                      className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left text-xs font-medium text-crimson border-t border-line hover:bg-crimson-soft transition-colors"
+                    >
+                      <span>Log out</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
