@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "db:check": "node server/scripts/check-db.js",
     "db:migrate": "node server/scripts/migrate.js",
-    "admin:create-user": "node server/scripts/create-admin.js"
+    "admin:create-user": "node server/scripts/create-admin.js",
+    "test": "node --test server/scripts/create-prod-admin.test.js server/lib/cleanup.test.js"
   },
   "engines": {
     "node": ">=22"
@@ -25,6 +26,7 @@
     "react-dom": "^19.2.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

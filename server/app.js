@@ -27,6 +27,7 @@ import {
   handleAdminListUsers,
   handleAdminUpdateUser,
 } from "./handlers/admin.js";
+import { handleCleanupCron } from "./handlers/cron.js";
 
 const parsePathname = (req) => {
   const raw = String(req.url || "/");
@@ -147,6 +148,12 @@ export default async function handleApiRequest(req, res) {
     }
     if (method === "GET" && pathname === "/api/admin/audit-logs") {
       await handleAdminAuditLogs(req, res);
+      return;
+    }
+
+    // --- Scheduled maintenance ---
+    if (method === "GET" && pathname === "/api/cron/cleanup") {
+      await handleCleanupCron(req, res);
       return;
     }
 
