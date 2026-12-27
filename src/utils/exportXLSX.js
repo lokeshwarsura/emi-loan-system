@@ -1,14 +1,9 @@
 /**
  * Lightweight Zero-Dependency ECMA-376 (.xlsx) Workbook Exporter
  * --------------------------------------------------------------
- * Generates a real two-worksheet Excel workbook directly from the
- * existing Meridian Ledger engine output without modifying any
- * calculations or introducing external dependencies.
- *
  * Worksheets:
- *   1. Loan Summary        — Loan parameters, financial summary & status breakdown
- *   2. Transaction Details — Full 11-column schedule with frozen header,
- *                            AutoFilter, INR number formats & Totals row
+ *   1. Statement           — laid out like the printed statement (A4 portrait)
+ *   2. Transaction Details — every column, frozen header, AutoFilter, totals
  */
 
 const textEncoder = new TextEncoder();
@@ -217,13 +212,18 @@ const S = {
   SUM_VAL_INR_DEC_RED: 43,
   SUM_VAL_COUNT: 44,
   SUM_NOTE: 45,
+  VAL_INR_L: 46,
+  VAL_COUNT_L: 47,
+  VAL_TEXT_L: 48,
+  LABEL: 49,
 };
 
 const buildStylesXml = () => {
   // numFmts (custom IDs >= 164 per ECMA-376)
   // 164: INR integer, 165: INR decimals (if needed), 166: ROI 2dp, 167: Count
   const numFmts = [
-    `<numFmt numFmtId="164" formatCode="[$₹-4009]#,##0;-[$₹-4009]#,##0;[$₹-4009]0"/>`,
+    // Indian digit grouping (lakh / crore)
+    `<numFmt numFmtId="164" formatCode='[&gt;=10000000]"₹"##\\,##\\,##\\,##0;[&gt;=100000]"₹"##\\,##\\,##0;"₹"##,##0'/>`,
     `<numFmt numFmtId="165" formatCode="[$₹-4009]#,##0.00;-[$₹-4009]#,##0.00;[$₹-4009]0.00"/>`,
     `<numFmt numFmtId="166" formatCode="0.00"/>`,
     `<numFmt numFmtId="167" formatCode="#,##0"/>`,
@@ -323,6 +323,10 @@ const buildStylesXml = () => {
     /* 43 SUM_VAL_INR_DEC_RED */ xf(165, 11, 6, 4, "right"),
     /* 44 SUM_VAL_COUNT */ xf(167, 1, 0, 4, "right"),
     /* 45 SUM_NOTE */ xf(0, 12, 0, 0, "left", true),
+    /* 46 VAL_INR_L */ xf(164, 10, 0, 1, "left"),
+    /* 47 VAL_COUNT_L */ xf(167, 10, 0, 1, "left"),
+    /* 48 VAL_TEXT_L */ xf(0, 10, 0, 1, "left", true),
+    /* 49 LABEL */ xf(0, 3, 0, 0, "left"),
   ];
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -342,166 +346,9 @@ const hasFraction = (val) => {
   return Number.isFinite(n) && Math.abs(n - Math.round(n)) > 1e-6;
 };
 
-const buildSummarySheetXml = ({
-  docTitle,
-  statementLabel,
-  refId,
-  generatedAt,
-  meta,
-  summary,
-  useDecimals,
-  formatDateReadable,
-  formatRate,
-}) => {
-  const rowsXml = [];
-  const merges = [];
-  let r = 1;
-
-  const pushRow = (cells, height) => {
-    const htAttr = height ? ` ht="${height}" customHeight="1"` : "";
-    rowsXml.push(`<row r="${r}"${htAttr}>${cells.join("")}</row>`);
-    r += 1;
-  };
-
-  // Title banner
-  pushRow([cellStr(r, 0, `Loan Outstanding Statement — ${docTitle}`, S.TITLE), cellBlank(r, 1, S.TITLE)], 30);
-  merges.push(`A${r - 1}:B${r - 1}`);
-  pushRow(
-    [
-      cellStr(r, 0, `Ref: ${refId}   |   Generated: ${generatedAt}   |   Currency: INR (₹)`, S.SUBTITLE),
-      cellBlank(r, 1, S.SUBTITLE),
-    ],
-    20
-  );
-  merges.push(`A${r - 1}:B${r - 1}`);
-
-  // Blank spacer
-  pushRow([], 10);
-
-  const pushSection = (title) => {
-    pushRow([cellStr(r, 0, title, S.SECTION), cellBlank(r, 1, S.SECTION)], 22);
-    merges.push(`A${r - 1}:B${r - 1}`);
-  };
-
-  const moneyStyle = useDecimals ? S.SUM_VAL_INR_DEC : S.SUM_VAL_INR;
-  const totalStyle =
-    summary.closingInterestDue > 0
-      ? useDecimals
-        ? S.SUM_VAL_INR_DEC_RED
-        : S.SUM_VAL_INR_RED
-      : useDecimals
-      ? S.SUM_VAL_INR_DEC_BOLD
-      : S.SUM_VAL_INR_BOLD;
-
-  const isPenal = meta.caseType === "penal";
-  const roiText = isPenal
-    ? "11.00% (Penal flat override)"
-    : meta.rateSummaryLabel ||
-      (meta.interestRate !== undefined ? formatRate(meta.interestRate) : "N/A");
-
-  // Section 1: Loan Information
-  pushSection("LOAN INFORMATION");
-  const loanInfoRows = [
-    ["Application Name", "Loan Outstanding Statement", "text"],
-    ["Statement Type", statementLabel, "text"],
-    ["Statement Reference", refId, "text"],
-    ["Generated On", generatedAt, "text"],
-    ["Loan Category", meta.categoryLabel || "N/A", "text"],
-    ["Loan Subcategory", meta.subcategoryLabel || "N/A", "text"],
-    ["Case Classification", isPenal ? "Penal Case (11.00% flat)" : "Normal Case", isPenal ? "text_red" : "text"],
-    ["Sanctioned Loan Amount (₹)", meta.loanAmount, "money"],
-    ["Application Date", meta.applicationDate ? formatDateReadable(meta.applicationDate) : "N/A", "text"],
-    ["Loan Sanctioned Date", meta.loanStartDate ? formatDateReadable(meta.loanStartDate) : "N/A", "text"],
-    ["EMI Start Date", meta.startMonth ? formatDateReadable(meta.startMonth) : "N/A", "text"],
-    ["Tenure (Months)", Number(meta.tenure) || 0, "count"],
-    ["Applicable Interest Rate", roiText, "text"],
-    ["Base Monthly EMI (₹)", meta.originalEMI, "money"],
-  ];
-
-  for (const [label, value, kind] of loanInfoRows) {
-    let valCell;
-    if (kind === "money") valCell = cellNum(r, 1, value, moneyStyle);
-    else if (kind === "count") valCell = cellNum(r, 1, value, S.SUM_VAL_COUNT);
-    else if (kind === "text_red") valCell = cellStr(r, 1, value, S.SUM_VAL_TEXT_RED);
-    else valCell = cellStr(r, 1, value, S.SUM_VAL_TEXT);
-    pushRow([cellStr(r, 0, label, S.SUM_LABEL), valCell], 20);
-  }
-
-  pushRow([], 10);
-
-  // Section 2: Financial Summary
-  pushSection("FINANCIAL SUMMARY");
-  const finRows = [
-    ["Total Principal Paid (₹)", summary.totalPrincipal, moneyStyle],
-    ["Total Interest (₹)", summary.totalInterest, moneyStyle],
-    ["Outstanding Principal / Balance (₹)", summary.closingBalance, moneyStyle],
-    [
-      "Outstanding Interest Due (₹)",
-      summary.closingInterestDue,
-      summary.closingInterestDue > 0
-        ? useDecimals
-          ? S.SUM_VAL_INR_DEC_RED
-          : S.SUM_VAL_INR_RED
-        : moneyStyle,
-    ],
-    ["Total O/S (Balance + Interest Due) (₹)", summary.closingTotalOS, totalStyle],
-  ];
-  for (const [label, value, styleId] of finRows) {
-    pushRow([cellStr(r, 0, label, S.SUM_LABEL), cellNum(r, 1, value, styleId)], 21);
-  }
-
-  pushRow([], 10);
-
-  // Section 3: Payment Status Breakdown
-  pushSection("PAYMENT STATUS BREAKDOWN");
-  const statusRows = [
-    ["Paid Installments", summary.paidCount],
-    ["Pending Installments", summary.pendingCount],
-    ["Overdue Installments", summary.overdueCount],
-    ["No Payment Installments", summary.noPaymentCount],
-  ];
-  if (summary.closedCount > 0) {
-    statusRows.push(["Closed Months", summary.closedCount]);
-  }
-  statusRows.push(["Total Records Exported", summary.rowCount]);
-
-  for (const [label, count] of statusRows) {
-    pushRow([cellStr(r, 0, label, S.SUM_LABEL), cellNum(r, 1, count, S.SUM_VAL_COUNT)], 20);
-  }
-
-  pushRow([], 8);
-  pushRow(
-    [
-      cellStr(
-        r,
-        0,
-        "Note: All monetary values in this workbook are stored as true numeric cells in INR (₹), matching Loan Outstanding Statement's calculation engine exactly. Total Interest Due reflects the closing unpaid balance without double-counting carried-forward arrears.",
-        S.SUM_NOTE
-      ),
-      cellBlank(r, 1, S.PLAIN),
-    ],
-    34
-  );
-  merges.push(`A${r - 1}:B${r - 1}`);
-
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <sheetViews>
-    <sheetView workbookViewId="0" showGridLines="0">
-      <pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>
-    </sheetView>
-  </sheetViews>
-  <sheetFormatPr defaultRowHeight="19"/>
-  <cols>
-    <col min="1" max="1" width="38" customWidth="1"/>
-    <col min="2" max="2" width="32" customWidth="1"/>
-  </cols>
-  <sheetData>${rowsXml.join("")}</sheetData>
-  <mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>
-  <pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.25" footer="0.25"/>
-  <pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/>
-</worksheet>`;
-};
+// Page footer shared by both sheets ("&" must be XML-escaped)
+const footerXml = (refId) =>
+  `<headerFooter><oddFooter>&amp;L&amp;8Loan Outstanding Statement · All amounts in INR&amp;C&amp;8Ref: ${xmlEsc(refId)}&amp;R&amp;8Page &amp;P of &amp;N</oddFooter></headerFooter>`;
 
 const statusStyleFor = (status) => {
   if (status === "Paid") return S.STATUS_PAID;
@@ -510,14 +357,162 @@ const statusStyleFor = (status) => {
   return S.STATUS_NEUTRAL;
 };
 
-const buildTransactionsSheetXml = ({
-  rows,
-  summary,
-  useDecimals,
-  formatExportMonthYear,
-  getRowPrincipal,
-  getRowBalance,
-}) => {
+const buildStatementSheetXml = (model) => {
+  const { rows, summary } = model;
+  const hasRefund = summary.totalRefund > 0;
+  const columns = [
+    ["S. No.", S.TH_C, 8],
+    ["Month & year", S.TH_L, 21],
+    ["Opening O/S", S.TH_R, 16],
+    ["ROI (%)", S.TH_R, 10],
+    ["EMI amount", S.TH_R, 15],
+    ["Principal paid", S.TH_R, 16],
+    ["Interest", S.TH_R, 14],
+    ["Balance", S.TH_R, 15],
+    ["Total O/S", S.TH_R, 15],
+    ["Payment status", S.TH_C, 16],
+    ...(hasRefund ? [["Refund", S.TH_R, 14]] : []),
+  ];
+  const lastCol = columns.length - 1;
+
+  const rowsXml = [];
+  const merges = [];
+  let r = 1;
+  const push = (cells = [], height) => {
+    const size = height ? ` ht="${height}" customHeight="1"` : "";
+    rowsXml.push(`<row r="${r}"${size}>${cells.join("")}</row>`);
+    r += 1;
+  };
+  // A value occupying columns from..to on the current row
+  const span = (from, to, make, styleId) => {
+    if (to > from) merges.push(`${ref(r, from)}:${ref(r, to)}`);
+    const cells = [make(from)];
+    for (let c = from + 1; c <= to; c++) cells.push(cellBlank(r, c, styleId));
+    return cells;
+  };
+  const text = (from, to, value, styleId) =>
+    span(from, to, (c) => cellStr(r, c, value, styleId), styleId);
+  const value = ([, v, kind], from, to) => {
+    if (kind === "money") return span(from, to, (c) => cellNum(r, c, v, S.VAL_INR_L), S.VAL_INR_L);
+    if (kind === "count") return span(from, to, (c) => cellNum(r, c, v, S.VAL_COUNT_L), S.VAL_COUNT_L);
+    return text(from, to, v, S.VAL_TEXT_L);
+  };
+  // Labels on one row, values beneath them
+  const grid = (fields, spans) => {
+    for (let i = 0; i < fields.length; i += spans.length) {
+      const group = fields.slice(i, i + spans.length);
+      push(group.flatMap((f, n) => text(...spans[n], f[0], S.LABEL)), 15);
+      push(group.flatMap((f, n) => value(f, ...spans[n])), 19);
+    }
+  };
+  const section = (title) => {
+    push([], 8);
+    push(text(0, lastCol, title, S.SECTION), 20);
+  };
+
+  const half = Math.ceil(columns.length / 2);
+  push(
+    [
+      ...text(0, half - 1, model.title, S.TITLE),
+      ...text(half, lastCol, `Ref: ${model.refId}`, S.TITLE),
+    ],
+    26
+  );
+  push(
+    [
+      ...text(0, half - 1, model.subtitle, S.SUBTITLE),
+      ...text(half, lastCol, `Generated: ${model.generatedAt}   |   Records included: ${rows.length}`, S.SUBTITLE),
+    ],
+    19
+  );
+
+  if (model.members.length > 0) {
+    section("MEMBER DETAILS");
+    grid(model.members, [[0, 2], [3, 5], [6, lastCol]]);
+  }
+
+  section("LOAN DETAILS");
+  grid(model.loan[0], [[0, 1], [2, 3], [4, 5], [6, 7], [8, lastCol]]);
+  grid(model.loan[1], [[0, 1], [2, 3], [4, 5], [6, 7]]);
+
+  push([], 8);
+  const headerRow = r;
+  push(columns.map(([title, styleId], c) => cellStr(r, c, title, styleId)), 28);
+
+  rows.forEach((row, index) => {
+    const zebra = index % 2 === 1;
+    const money = zebra ? S.INR_R_Z : S.INR_R;
+    const bold = zebra ? S.INR_BOLD_R_Z : S.INR_BOLD_R;
+    const red = zebra ? S.INR_RED_R_Z : S.INR_RED_R;
+    push(
+      [
+        cellNum(r, 0, index + 1, zebra ? S.INT_C_Z : S.INT_C),
+        cellStr(r, 1, model.monthOf(row), zebra ? S.TEXT_L_Z : S.TEXT_L),
+        cellNum(r, 2, row.openingBalance, money),
+        cellNum(r, 3, row.interestRate, zebra ? S.ROI_R_Z : S.ROI_R),
+        cellNum(r, 4, row.emi, money),
+        cellNum(r, 5, model.principalOf(row), money),
+        cellNum(r, 6, row.interest, money),
+        cellNum(r, 7, model.balanceOf(row), money),
+        cellNum(r, 8, row.totalOS, Number(row.interestDue) > 0 ? red : bold),
+        cellStr(r, 9, row.status || "", statusStyleFor(row.status)),
+        ...(hasRefund ? [cellNum(r, 10, row.excess || 0, money)] : []),
+      ],
+      18
+    );
+  });
+
+  const total = S.TOTAL_INR_R;
+  push(
+    [
+      ...text(
+        0,
+        3,
+        `${model.viewType === "outstanding" ? "Statement" : "Ledger"} totals (${rows.length} ${rows.length === 1 ? "month" : "months"})`,
+        S.TOTAL_L
+      ),
+      cellNum(r, 4, summary.totalEMI, total),
+      cellNum(r, 5, summary.totalPrincipal, total),
+      cellNum(r, 6, summary.totalInterest, total),
+      cellNum(r, 7, summary.closingBalance, total),
+      cellNum(r, 8, summary.closingTotalOS, summary.closingInterestDue > 0 ? S.TOTAL_INR_RED_R : total),
+      cellStr(r, 9, "Closing", S.TOTAL_C),
+      ...(hasRefund ? [cellNum(r, 10, summary.totalRefund, total)] : []),
+    ],
+    22
+  );
+
+  section("FINANCIAL SUMMARY");
+  grid(model.financial, [[0, 2], [3, 5], [6, lastCol]]);
+
+  if (model.revised.length > 0) {
+    section("REVISED EMI DETAILS");
+    grid(model.revised, [[0, 1], [2, 4], [5, 6], [7, lastCol]]);
+  }
+
+  const colsXml = columns
+    .map(([, , width], i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`)
+    .join("");
+
+  const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+  <sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>
+  <sheetFormatPr defaultRowHeight="18"/>
+  <cols>${colsXml}</cols>
+  <sheetData>${rowsXml.join("")}</sheetData>
+  <mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>
+  <printOptions horizontalCentered="1"/>
+  <pageMargins left="0.3" right="0.3" top="0.4" bottom="0.55" header="0.2" footer="0.25"/>
+  <pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>
+  ${footerXml(model.refId)}
+</worksheet>`;
+
+  return { xml, headerRow };
+};
+
+const buildTransactionsSheetXml = (model, useDecimals) => {
+  const { rows, summary, monthOf, principalOf, balanceOf } = model;
   const headers = [
     ["Serial Number", S.TH_C, 15],
     ["Month & Year", S.TH_L, 21],
@@ -530,6 +525,7 @@ const buildTransactionsSheetXml = ({
     ["Balance (₹)", S.TH_R, 20],
     ["Total O/S (₹)", S.TH_R, 20],
     ["Payment Status", S.TH_C, 18],
+    ["Refund (₹)", S.TH_R, 16],
   ];
 
   const colsXml = headers
@@ -577,18 +573,19 @@ const buildTransactionsSheetXml = ({
     const roiVal = Number(row.interestRate);
     const cells = [
       cellNum(r, 0, idx + 1, zebra ? S.INT_C_Z : S.INT_C),
-      cellStr(r, 1, formatExportMonthYear(row), zebra ? S.TEXT_L_Z : S.TEXT_L),
+      cellStr(r, 1, monthOf(row), zebra ? S.TEXT_L_Z : S.TEXT_L),
       Number.isFinite(roiVal)
         ? cellNum(r, 2, roiVal, zebra ? S.ROI_R_Z : S.ROI_R)
         : cellBlank(r, 2, zebra ? S.ROI_R_Z : S.ROI_R),
       cellNum(r, 3, Number(row.openingBalance) || 0, inrStyle),
       cellNum(r, 4, Number(row.emi) || 0, inrStyle),
-      cellNum(r, 5, Number(getRowPrincipal(row)) || 0, inrStyle),
+      cellNum(r, 5, principalOf(row), inrStyle),
       cellNum(r, 6, Number(row.interest) || 0, inrStyle),
       cellNum(r, 7, interestDueVal, interestDueVal > 0 ? inrRed : inrStyle),
-      cellNum(r, 8, Number(getRowBalance(row)) || 0, inrStyle),
+      cellNum(r, 8, balanceOf(row), inrStyle),
       cellNum(r, 9, Number(row.totalOS) || 0, interestDueVal > 0 ? inrRed : inrBold),
       cellStr(r, 10, row.status || "", statusStyleFor(row.status)),
+      cellNum(r, 11, Number(row.excess) || 0, inrStyle),
     ];
     rowsXml.push(`<row r="${r}" ht="20" customHeight="1">${cells.join("")}</row>`);
   });
@@ -623,11 +620,13 @@ const buildTransactionsSheetXml = ({
       cellNum(totalRow, 8, summary.closingBalance, totalMoneyStyle),
       cellNum(totalRow, 9, summary.closingTotalOS, totalRedStyle),
       cellStr(totalRow, 10, "Closing", S.TOTAL_C),
+      cellNum(totalRow, 11, summary.totalRefund, totalMoneyStyle),
     ].join("")}</row>`
   );
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
   <sheetViews>
     <sheetView workbookViewId="0">
       <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
@@ -636,39 +635,29 @@ const buildTransactionsSheetXml = ({
   <sheetFormatPr defaultRowHeight="19"/>
   <cols>${colsXml}</cols>
   <sheetData>${rowsXml.join("")}</sheetData>
-  <autoFilter ref="A1:K${filterEndRow}"/>
+  <autoFilter ref="A1:L${filterEndRow}"/>
   <pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>
   <pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
+  ${footerXml(model.refId)}
 </worksheet>`;
 };
 
 /**
  * Generates raw .xlsx binary bytes (Uint8Array) — exported cleanly for unit testing.
  */
-export const buildScheduleXLSXBytes = (rows, meta, helpers) => {
-  const {
-    summary,
-    refId,
-    generatedAt,
-    statementLabel,
-    docTitle,
-    formatDateReadable,
-    formatRate,
-    formatExportMonthYear,
-    getRowPrincipal,
-    getRowBalance,
-  } = helpers;
-
-  const useDecimals = rows.some(
-    (row) =>
-      hasFraction(row.openingBalance) ||
-      hasFraction(row.emi) ||
-      hasFraction(getRowPrincipal(row)) ||
-      hasFraction(row.interest) ||
-      hasFraction(row.interestDue) ||
-      hasFraction(getRowBalance(row)) ||
-      hasFraction(row.totalOS)
+export const buildScheduleXLSXBytes = (model) => {
+  const useDecimals = model.rows.some((row) =>
+    [
+      row.openingBalance,
+      row.emi,
+      model.principalOf(row),
+      row.interest,
+      row.interestDue,
+      model.balanceOf(row),
+      row.totalOS,
+    ].some(hasFraction)
   );
+  const statement = buildStatementSheetXml(model);
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -688,10 +677,11 @@ export const buildScheduleXLSXBytes = (rows, meta, helpers) => {
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="Loan Summary" sheetId="1" r:id="rId1"/>
+    <sheet name="Statement" sheetId="1" r:id="rId1"/>
     <sheet name="Transaction Details" sheetId="2" r:id="rId2"/>
   </sheets>
   <definedNames>
+    <definedName name="_xlnm.Print_Titles" localSheetId="0">Statement!$${statement.headerRow}:$${statement.headerRow}</definedName>
     <definedName name="_xlnm.Print_Titles" localSheetId="1">&apos;Transaction Details&apos;!$1:$1</definedName>
   </definedNames>
   <calcPr fullCalcOnLoad="1"/>
@@ -704,34 +694,13 @@ export const buildScheduleXLSXBytes = (rows, meta, helpers) => {
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
-  const sheet1Xml = buildSummarySheetXml({
-    docTitle,
-    statementLabel,
-    refId,
-    generatedAt,
-    meta,
-    summary,
-    useDecimals,
-    formatDateReadable,
-    formatRate,
-  });
-
-  const sheet2Xml = buildTransactionsSheetXml({
-    rows,
-    summary,
-    useDecimals,
-    formatExportMonthYear,
-    getRowPrincipal,
-    getRowBalance,
-  });
-
   return buildZipBytes([
     { name: "[Content_Types].xml", content: contentTypesXml },
     { name: "_rels/.rels", content: rootRelsXml },
     { name: "xl/workbook.xml", content: workbookXml },
     { name: "xl/_rels/workbook.xml.rels", content: workbookRelsXml },
     { name: "xl/styles.xml", content: buildStylesXml() },
-    { name: "xl/worksheets/sheet1.xml", content: sheet1Xml },
-    { name: "xl/worksheets/sheet2.xml", content: sheet2Xml },
+    { name: "xl/worksheets/sheet1.xml", content: statement.xml },
+    { name: "xl/worksheets/sheet2.xml", content: buildTransactionsSheetXml(model, useDecimals) },
   ]);
 };

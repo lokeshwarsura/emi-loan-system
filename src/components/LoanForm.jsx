@@ -35,6 +35,9 @@ export default function LoanForm({
   onGenerate,
   isDirty,
   previewEMI,
+  error,
+  extendTenure,
+  onToggleExtension,
 }) {
   const categoryConfig = getCategoryConfig(loanCategory);
   const hasSubcategories = categoryConfig.subcategories.length > 0;
@@ -75,7 +78,7 @@ export default function LoanForm({
       </div>
 
       {/* Form Body */}
-      <form onSubmit={handleSubmit} className="p-6 flex-1 flex flex-col justify-between gap-6">
+      <form onSubmit={handleSubmit} noValidate className="p-6 flex-1 flex flex-col justify-between gap-6">
         <div className="space-y-5">
           {/* Loan Category & Subcategory */}
           <div className={`grid gap-3 ${hasSubcategories ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
@@ -338,6 +341,37 @@ export default function LoanForm({
                 );
               })}
             </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-subtle px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-ink-secondary">
+                  Extend tenure until loan is cleared
+                </div>
+                <p className="text-[11px] text-ink-muted leading-snug">
+                  {extendTenure
+                    ? "Extra months are added while any amount is still owed."
+                    : "The schedule ends at the selected tenure."}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={extendTenure}
+                aria-label="Extend tenure until loan is cleared"
+                onClick={onToggleExtension}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                  extendTenure
+                    ? "bg-royal border-royal"
+                    : "bg-surface-alt border-line-strong"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                    extendTenure ? "translate-x-4" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
           {/* Dates Section (Side-by-side on desktop for spacious scanning) */}
@@ -456,6 +490,12 @@ export default function LoanForm({
               <span className="text-xs text-ink-muted font-medium"> / mo</span>
             </span>
           </div>
+
+          {error && (
+            <p role="alert" className="text-xs font-medium text-crimson text-center">
+              {error}
+            </p>
+          )}
 
           <button
             type="submit"

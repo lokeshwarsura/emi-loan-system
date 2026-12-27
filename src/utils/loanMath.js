@@ -1,6 +1,3 @@
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import { buildScheduleXLSXBytes } from "./exportXLSX";
 
 /**
  * ============================================================
@@ -108,6 +105,17 @@ export const calculateEMI = (P, annualRate, N) => {
   return Math.round(emi);
 };
 
+// Same day each month, clamped so a 29th–31st start never spills into the next one
+const addMonthsClamped = (start, months) => {
+  const date = new Date(start.getFullYear(), start.getMonth() + months, 1);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(start.getDate(), lastDay));
+  return date;
+};
+
+const scheduleMonthLabel = (date) =>
+  date.toLocaleString("default", { month: "short", year: "2-digit" });
+
 // GENERATE EMI SCHEDULE
 export const buildSchedule = (
   loanAmount,
@@ -139,8 +147,7 @@ export const buildSchedule = (
   const data = [];
 
   for (let i = 0; i < tenure; i++) {
-    const monthDate = new Date(start);
-    monthDate.setMonth(start.getMonth() + i);
+    const monthDate = addMonthsClamped(start, i);
     const emiDate = toISODateKey(monthDate);
 
     const rowRate = getRateForDate(emiDate, interestRate);
@@ -167,13 +174,12 @@ export const buildSchedule = (
       prevInterestRate: prevRate,
       rateChanged,
       scheduledEMI: currentEMI,
-      month: monthDate.toLocaleString("default", {
-        month: "short",
-        year: "2-digit",
-      }),
+      month: scheduleMonthLabel(monthDate),
       openingBalance: Math.round(balance),
       emi: currentEMI,
-      principal,
+      // Never collect more principal than is owed; the rest is refundable
+      principal: Math.min(principal, balance),
+      excess: Math.max(0, principal - balance),
       interest,
       carryForwardDue: 0,
       interestDue: 0,
@@ -304,6 +310,12 @@ export const buildOutstandingHistory = (
         ? getApplicableRate(dateKey, fallback)
         : Number(fallback);
 
+  // Once the tenure has ended, keep listing months until the loan is cleared
+  const tenureRows = effectiveSchedule.filter((row) => !row.extended);
+  const tenureEndYM = tenureRows[tenureRows.length - 1]?.emiDate?.slice(0, 7) || "";
+  const lastYM = effectiveSchedule[effectiveSchedule.length - 1]?.emiDate?.slice(0, 7) || "";
+  const endYM = tenureEndYM <= currentYM && lastYM > currentYM ? lastYM : currentYM;
+
   const rows = [];
   let runningBalance = Number(loanAmount) || 0;
   let runningDue = 0;
@@ -315,7 +327,7 @@ export const buildOutstandingHistory = (
 
   while (guard < 1200) {
     const ym = toYearMonth(y, m);
-    if (ym > currentYM) break;
+    if (ym > endYM) break;
 
     const fullLabel = formatFullMonthYear(y, m);
     const shortLabel = formatShortMonthYear(y, m);
@@ -344,6 +356,7 @@ export const buildOutstandingHistory = (
         scheduledEMI,
         isModifiedEMI,
         actualPrincipalPaid,
+        excess: existingRow.status === "Paid" ? Number(existingRow.excess) || 0 : 0,
         interest: existingRow.interest,
         carryForwardDue: Number(existingRow.carryForwardDue) || 0,
         interestDue: existingRow.interestDue,
@@ -351,11 +364,14 @@ export const buildOutstandingHistory = (
         totalOS: existingRow.totalOS,
         status: existingRow.status,
         source: "schedule",
+        extended: Boolean(existingRow.extended),
         isCurrentMonth,
       });
 
       runningBalance = Number(existingRow.balance) || 0;
-      runningDue = Number(existingRow.interestDue) || 0;
+      // Arrears shown on a Paid month are settled, so they don't carry further
+      runningDue =
+        existingRow.status === "Paid" ? 0 : Number(existingRow.interestDue) || 0;
       prevRate = existingRow.interestRate;
     } else {
       const rowRate = getRate(emiDate, fallbackRate);
@@ -462,10 +478,14 @@ export const recalculateScheduleRows = (
 
       const effectiveEMI = row.emi - previousDue;
 
-      row.principal =
+      const available =
         effectiveEMI > interest
           ? effectiveEMI - interest
           : 0;
+
+      // Never collect more principal than is owed; the rest is refundable
+      row.principal = Math.min(available, previousBalance);
+      row.excess = available - row.principal;
 
       row.balance = Math.max(
         0,
@@ -477,6 +497,7 @@ export const recalculateScheduleRows = (
       row.carryForwardDue = previousDue;
       row.interestDue = previousDue + interest;
       row.principal = 0;
+      row.excess = 0;
       row.balance = previousBalance;
       previousDue = row.interestDue;
     }
@@ -488,6 +509,78 @@ export const recalculateScheduleRows = (
   });
 };
 
+// EXTEND PAST THE TENURE until the loan is cleared. Extra months pay the latest
+// EMI, the last one only what is still owed. Rows the user has edited keep their
+// amount and status.
+const MAX_EXTENSION_MONTHS = 600;
+
+export const extendSchedule = (
+  rows,
+  {
+    startMonth,
+    loanAmount,
+    interestRate,
+    fallbackEMI,
+    statuses = {},
+    autoPeriodicRate = false,
+    resolveRate = null,
+  }
+) => {
+  const base = rows.filter((row) => !row.extended);
+  if (base.length === 0) return base;
+
+  const previous = rows.filter((row) => row.extended);
+  const start = parseLocalDate(startMonth);
+  let result = base;
+
+  for (let k = 0; k < MAX_EXTENSION_MONTHS; k++) {
+    const last = result[result.length - 1];
+    const balance = Number(last.balance) || 0;
+    // A Paid month has already settled the arrears it shows
+    const arrears = last.status === "Paid" ? 0 : Number(last.interestDue) || 0;
+    if (balance + arrears <= 0) break;
+
+    const monthDate = addMonthsClamped(start, base.length + k);
+    const emiDate = toISODateKey(monthDate);
+    const rate =
+      typeof resolveRate === "function"
+        ? Number(resolveRate(emiDate, last.interestRate))
+        : autoPeriodicRate
+          ? getApplicableRate(emiDate, last.interestRate)
+          : Number(interestRate);
+    const interest = Math.round((balance * rate) / 12 / 100);
+
+    const latestEMI =
+      [...result].reverse().find((row) => Number(row.emi) > 0)?.emi ?? fallbackEMI;
+    const prior = previous[k];
+    // An EMI that doesn't cover the interest would never clear the loan
+    if (!prior && !(latestEMI > interest)) break;
+
+    const autoEMI = Math.min(latestEMI, balance + arrears + interest);
+    const row = {
+      id: base.length + k + 1,
+      extended: true,
+      emiDate,
+      month: scheduleMonthLabel(monthDate),
+      interestRate: rate,
+      emiSet: Boolean(prior?.emiSet),
+      emi: prior?.emiSet ? prior.emi : autoEMI,
+      scheduledEMI: autoEMI,
+      status: prior?.status ?? statuses[emiDate.slice(0, 7)] ?? "Paid",
+    };
+
+    const recalculated = recalculateScheduleRows(
+      [...result, row],
+      loanAmount,
+      interestRate,
+      { autoPeriodicRate, resolveRate }
+    );
+    result = [...result, recalculated[recalculated.length - 1]];
+  }
+
+  return result;
+};
+
 // FILTER LOGIC (exact range + custom months intersection)
 export const filterSchedule = (
   schedule,
@@ -495,18 +588,14 @@ export const filterSchedule = (
   toMonth,
   selectedMonths
 ) => {
-  return schedule.filter((row) => {
+  // Range ends are looked up once, not once per row
+  const fromIndex = schedule.findIndex((r) => r.month === fromMonth);
+  const toIndex = schedule.findIndex((r) => r.month === toMonth);
+
+  return schedule.filter((row, currentIndex) => {
     let rangeMatch = true;
 
     if (fromMonth && toMonth) {
-      const currentIndex = schedule.indexOf(row);
-      const fromIndex = schedule.findIndex(
-        (r) => r.month === fromMonth
-      );
-      const toIndex = schedule.findIndex(
-        (r) => r.month === toMonth
-      );
-
       rangeMatch =
         currentIndex >= fromIndex &&
         currentIndex <= toIndex;
@@ -519,7 +608,10 @@ export const filterSchedule = (
         (month) => month.trim() !== ""
       )
     ) {
-      customMatch = selectedMonths.includes(row.month);
+      const label = String(row.month).toLowerCase();
+      customMatch = selectedMonths.some(
+        (month) => month.trim().toLowerCase() === label
+      );
     }
 
     return rangeMatch && customMatch;
@@ -562,7 +654,8 @@ export const formatCompactINR = (value) => {
 
 export const formatDateReadable = (dateStr) => {
   if (!dateStr) return "—";
-  const date = new Date(dateStr);
+  // Parse YYYY-MM-DD as a local date (UTC parsing shows the previous day west of GMT)
+  const date = parseLocalDate(dateStr);
   if (Number.isNaN(date.getTime())) return dateStr;
   return date.toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -609,7 +702,7 @@ export const formatExportTimestamp = (date = new Date()) => {
   return `${day} ${month} ${year}, ${hrs}:${mins}`;
 };
 
-const formatExportMonthYear = (row) => {
+export const formatExportMonthYear = (row) => {
   if (row.monthLabel) return row.monthLabel;
   if (row.emiDate) {
     const d = parseLocalDate(row.emiDate);
@@ -660,6 +753,7 @@ export const computeStatementSummary = (rows = []) => {
   let totalPrincipal = 0;
   let totalInterest = 0;
   let totalInterestPaid = 0;
+  let totalRefund = 0;
   let paidCount = 0;
   let pendingCount = 0;
   let overdueCount = 0;
@@ -670,6 +764,7 @@ export const computeStatementSummary = (rows = []) => {
     totalEMI += Number(row.emi) || 0;
     totalPrincipal += Number(getRowPrincipal(row)) || 0;
     totalInterest += Number(row.interest) || 0;
+    totalRefund += Number(row.excess) || 0;
     if (row.status === "Paid") {
       paidCount += 1;
       // Includes brought-forward arrears settled out of this Paid installment
@@ -695,6 +790,7 @@ export const computeStatementSummary = (rows = []) => {
     totalPrincipal,
     totalInterest,
     totalInterestPaid,
+    totalRefund,
     closingBalance,
     closingInterestDue,
     closingTotalOS,
@@ -706,620 +802,10 @@ export const computeStatementSummary = (rows = []) => {
   };
 };
 
-// RFC 4180 CSV cell escaping (preserves numbers, negatives, decimals, special chars)
-const escapeCSVCell = (value) => {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? String(value) : "";
-  }
-  const str = String(value);
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-};
-
-const toCleanNumber = (value) => {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 0;
-};
-
-const sortRowsChronologically = (rows) =>
+export const sortRowsChronologically = (rows) =>
   [...rows].sort((a, b) => {
     const ka = a.emiDate || a.ym || "";
     const kb = b.emiDate || b.ym || "";
     if (ka && kb && ka !== kb) return ka.localeCompare(kb);
     return (Number(a.id) || 0) - (Number(b.id) || 0);
   });
-
-export const exportScheduleCSV = (rowsInput, metadataOrFileName = "loan_schedule.csv") => {
-  const meta =
-    typeof metadataOrFileName === "string"
-      ? { fileName: metadataOrFileName }
-      : metadataOrFileName || {};
-
-  const rows = sortRowsChronologically(rowsInput || []);
-  const viewType = meta.viewType || "scheduler";
-  const statementLabel =
-    viewType === "outstanding" ? "Outstanding Statement" : "EMI Schedule";
-  const summary = computeStatementSummary(rows);
-  const generatedAt = formatExportTimestamp(new Date());
-  const fileName =
-    meta.fileName ||
-    buildExportFilename({
-      categoryLabel: meta.categoryLabel || "Loan",
-      viewType,
-      rows,
-      extension: "csv",
-    });
-
-  const headers = [
-    "Serial Number",
-    "Month & Year",
-    "ROI (%)",
-    "Opening Balance (₹)",
-    "EMI Amount (₹)",
-    "Principal Paid (₹)",
-    "Interest (₹)",
-    "Interest Due (₹)",
-    "Balance (₹)",
-    "Total O/S (₹)",
-    "Payment Status",
-  ];
-
-  const lines = [headers.map(escapeCSVCell).join(",")];
-
-  rows.forEach((row, index) => {
-    const roiVal =
-      row.interestRate !== undefined && Number.isFinite(Number(row.interestRate))
-        ? Number(row.interestRate).toFixed(2)
-        : "";
-    lines.push(
-      [
-        index + 1,
-        formatExportMonthYear(row),
-        roiVal,
-        toCleanNumber(row.openingBalance),
-        toCleanNumber(row.emi),
-        toCleanNumber(getRowPrincipal(row)),
-        toCleanNumber(row.interest),
-        toCleanNumber(row.interestDue),
-        toCleanNumber(getRowBalance(row)),
-        toCleanNumber(row.totalOS),
-        row.status || "",
-      ]
-        .map(escapeCSVCell)
-        .join(",")
-    );
-  });
-
-  // Cleanly separated report summary below two blank lines so Row 1 stays AutoFilter/Sort-ready
-  lines.push("");
-  lines.push("");
-  lines.push(
-    [
-      escapeCSVCell("LOAN REPORT SUMMARY"),
-      escapeCSVCell("VALUE"),
-      escapeCSVCell("UNIT / TYPE"),
-    ].join(",")
-  );
-
-  const refId =
-    meta.statementRef ||
-    buildStatementReference({
-      loanCategory: meta.loanCategory,
-      startMonth: meta.startMonth,
-      tenure: meta.tenure,
-      viewType,
-    });
-
-  const loanInfoSection = [
-    ["Application Name", "Loan Outstanding Statement", "Metadata"],
-    ["Statement Type", statementLabel, "Metadata"],
-    ["Statement Reference", refId, "Reference"],
-    ["Generated On", generatedAt, "Timestamp"],
-    ["Loan Category", meta.categoryLabel || "N/A", "Classification"],
-    ["Loan Subcategory", meta.subcategoryLabel || "N/A", "Classification"],
-    [
-      "Case Classification",
-      meta.caseType === "penal" ? "Penal Case (11.00% flat)" : "Normal Case",
-      "Policy",
-    ],
-    ["Sanctioned Loan Amount (₹)", toCleanNumber(meta.loanAmount), "INR"],
-    [
-      "Application Date",
-      meta.applicationDate ? formatDateReadable(meta.applicationDate) : "N/A",
-      "Date",
-    ],
-    [
-      "Loan Sanctioned Date",
-      meta.loanStartDate ? formatDateReadable(meta.loanStartDate) : "N/A",
-      "Date",
-    ],
-    [
-      "EMI Start Date",
-      meta.startMonth ? formatDateReadable(meta.startMonth) : "N/A",
-      "Date",
-    ],
-    ["Tenure", toCleanNumber(meta.tenure), "Months"],
-    [
-      "Applicable Interest Rate",
-      meta.rateSummaryLabel ||
-        (meta.interestRate !== undefined ? formatRate(meta.interestRate) : "N/A"),
-      "% p.a.",
-    ],
-    ["Base Monthly EMI (₹)", toCleanNumber(meta.originalEMI), "INR"],
-  ];
-
-  const financialSection = [
-    ["Total Principal Paid (₹)", summary.totalPrincipal, "INR"],
-    ["Total Interest (₹)", summary.totalInterest, "INR"],
-    ["Current Balance (₹)", summary.closingBalance, "INR"],
-    ["Total Interest Due (₹)", summary.closingInterestDue, "INR"],
-    ["Total Outstanding (₹)", summary.closingTotalOS, "INR"],
-  ];
-
-  const statusSection = [
-    ["Paid Installments", summary.paidCount, "Count"],
-    ["Pending Installments", summary.pendingCount, "Count"],
-    ["Overdue Installments", summary.overdueCount, "Count"],
-    ["No Payment Installments", summary.noPaymentCount, "Count"],
-  ];
-
-  if (summary.closedCount > 0) {
-    statusSection.push(["Closed Months", summary.closedCount, "Count"]);
-  }
-
-  loanInfoSection.forEach((row) => {
-    lines.push(row.map(escapeCSVCell).join(","));
-  });
-  lines.push("");
-  lines.push(
-    [escapeCSVCell("FINANCIAL SUMMARY"), escapeCSVCell("VALUE"), escapeCSVCell("UNIT / TYPE")].join(",")
-  );
-  financialSection.forEach((row) => {
-    lines.push(row.map(escapeCSVCell).join(","));
-  });
-  lines.push("");
-  lines.push(
-    [escapeCSVCell("PAYMENT STATUS BREAKDOWN"), escapeCSVCell("COUNT"), escapeCSVCell("UNIT / TYPE")].join(",")
-  );
-  statusSection.forEach((row) => {
-    lines.push(row.map(escapeCSVCell).join(","));
-  });
-
-  // UTF-8 BOM ensures clean ₹ symbol decoding in Microsoft Excel & Google Sheets
-  const csvContent = "\uFEFF" + lines.join("\r\n");
-
-  const blob = new Blob([csvContent], {
-    type: "text/csv;charset=utf-8;",
-  });
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.setAttribute("download", fileName);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-};
-
-export const exportScheduleXLSX = (rowsInput, metadata = {}) => {
-  const rows = sortRowsChronologically(rowsInput || []);
-  const viewType = metadata.viewType || "scheduler";
-  const isOutstandingView = viewType === "outstanding";
-  const statementLabel = isOutstandingView
-    ? "Outstanding Statement"
-    : "EMI Schedule";
-  const docTitle = isOutstandingView
-    ? "Outstanding Balance Statement"
-    : "Loan Account Statement";
-  const summary = computeStatementSummary(rows);
-  const generatedAt = formatExportTimestamp(new Date());
-  const refId =
-    metadata.statementRef ||
-    buildStatementReference({
-      loanCategory: metadata.loanCategory,
-      startMonth: metadata.startMonth,
-      tenure: metadata.tenure,
-      viewType,
-    });
-  const fileName =
-    metadata.fileName ||
-    buildExportFilename({
-      categoryLabel: metadata.categoryLabel || "Loan",
-      viewType,
-      rows,
-      extension: "xlsx",
-    });
-
-  const xlsxBytes = buildScheduleXLSXBytes(rows, metadata, {
-    summary,
-    refId,
-    generatedAt,
-    statementLabel,
-    docTitle,
-    formatDateReadable,
-    formatRate,
-    formatExportMonthYear,
-    getRowPrincipal,
-    getRowBalance,
-  });
-
-  const blob = new Blob([xlsxBytes], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.setAttribute("download", fileName);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-};
-
-export const exportSchedulePDF = ({
-  filteredSchedule,
-  viewType = "scheduler",
-  loanAmount,
-  interestRate,
-  tenure,
-  startMonth,
-  originalEMI,
-  autoPeriodicRate = false,
-  rateSummaryLabel,
-  loanCategory = "HOUSE",
-  categoryLabel = "House Loan",
-  subcategoryLabel = null,
-  classificationLabel,
-  caseType = "normal",
-  applicationDate,
-  loanStartDate,
-  policyBadgeLabel,
-  statementRef,
-}) => {
-  const rows = sortRowsChronologically(filteredSchedule || []);
-  const summary = computeStatementSummary(rows);
-  const isOutstandingView = viewType === "outstanding";
-  const docTitle = isOutstandingView
-    ? "Outstanding Balance Statement"
-    : "Loan Account Statement";
-  const refId =
-    statementRef ||
-    buildStatementReference({ loanCategory, startMonth, tenure, viewType });
-  const generatedTimestamp = formatExportTimestamp(new Date());
-  const fileName = buildExportFilename({
-    categoryLabel,
-    viewType,
-    rows,
-    extension: "pdf",
-  });
-
-  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 12;
-  const contentWidth = pageWidth - marginX * 2;
-  const fmtNum = (n) => {
-    const num = Number(n);
-    if (!Number.isFinite(num)) return "0";
-    const sign = num < 0 ? "-" : "";
-    return `${sign}${inrFormatter.format(Math.abs(num))}`;
-  };
-
-  // --- Institutional White & Soft-Blue Header ---
-  // Clean geometric vector monogram
-  doc.setFillColor(38, 56, 75); // #26384B
-  doc.roundedRect(marginX, 10, 10.5, 10.5, 2, 2, "F");
-  doc.setDrawColor(255, 255, 255);
-  doc.setLineWidth(0.65);
-  doc.line(marginX + 2.3, 17.5, marginX + 4.3, 15.2);
-  doc.line(marginX + 4.3, 15.2, marginX + 6.0, 16.4);
-  doc.line(marginX + 6.0, 16.4, marginX + 8.3, 12.9);
-  doc.setFillColor(143, 184, 218); // #8FB8DA
-  doc.circle(marginX + 8.3, 12.9, 0.85, "F");
-
-  doc.setTextColor(38, 56, 75);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text("Loan Outstanding Statement", marginX + 13.5, 14.5);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(113, 128, 150);
-  doc.text(
-    `${docTitle}${caseType === "penal" ? "  ·  Penal Case (11.00% flat)" : ""}`,
-    marginX + 13.5,
-    19.2
-  );
-
-  // Right-aligned reference & timestamp metadata
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.2);
-  doc.setTextColor(38, 56, 75);
-  doc.text(`Ref: ${refId}`, pageWidth - marginX, 14.2, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.6);
-  doc.setTextColor(113, 128, 150);
-  doc.text(`Generated: ${generatedTimestamp}`, pageWidth - marginX, 18.8, { align: "right" });
-
-  // Soft-blue architectural divider rule
-  doc.setDrawColor(143, 184, 218);
-  doc.setLineWidth(0.7);
-  doc.line(marginX, 22.5, pageWidth - marginX, 22.5);
-
-  // --- Structured Loan Summary Box (2 rows × 5 columns) ---
-  const boxY = 25.5;
-  const boxH = 23;
-  doc.setFillColor(248, 250, 252); // #F8FAFC
-  doc.roundedRect(marginX, boxY, contentWidth, boxH, 1.5, 1.5, "F");
-  doc.setDrawColor(230, 236, 242); // #E6ECF2
-  doc.setLineWidth(0.25);
-  doc.roundedRect(marginX, boxY, contentWidth, boxH, 1.5, 1.5, "S");
-  doc.line(marginX, boxY + boxH / 2, pageWidth - marginX, boxY + boxH / 2);
-
-  const roiLabel =
-    caseType === "penal"
-      ? "11.00% (Penal flat)"
-      : rateSummaryLabel ||
-        (autoPeriodicRate && policyBadgeLabel
-          ? `${formatRate(interestRate)} (${policyBadgeLabel})`
-          : formatRate(interestRate));
-
-  const summaryGrid = [
-    [
-      ["Loan category", categoryLabel || classificationLabel || "—"],
-      ["Subcategory", subcategoryLabel || "N/A"],
-      ["Classification", caseType === "penal" ? "Penal Case" : "Normal Case"],
-      ["Sanctioned amount", `INR ${fmtNum(loanAmount)}`],
-      ["Applicable ROI", roiLabel],
-    ],
-    [
-      ["Application date", applicationDate ? formatDateReadable(applicationDate) : "—"],
-      ["Loan sanctioned date", loanStartDate ? formatDateReadable(loanStartDate) : "—"],
-      ["EMI start date", startMonth ? formatDateReadable(startMonth) : "—"],
-      ["Base monthly EMI", `INR ${fmtNum(originalEMI)}`],
-      ["Total O/S", `INR ${fmtNum(summary.closingTotalOS)}`],
-    ],
-  ];
-
-  const colW = contentWidth / 5;
-  summaryGrid.forEach((gridRow, rIdx) => {
-    const rowTop = boxY + rIdx * (boxH / 2);
-    gridRow.forEach(([label, val], cIdx) => {
-      const cellX = marginX + cIdx * colW;
-      if (cIdx > 0) {
-        doc.setDrawColor(230, 236, 242);
-        doc.line(cellX, rowTop + 2, cellX, rowTop + boxH / 2 - 2);
-      }
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(6.8);
-      doc.setTextColor(113, 128, 150);
-      doc.text(label, cellX + 3.5, rowTop + 4.3);
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8.4);
-      if (rIdx === 1 && cIdx === 4 && summary.closingInterestDue > 0) {
-        doc.setTextColor(158, 44, 50);
-      } else if (rIdx === 0 && cIdx === 2 && caseType === "penal") {
-        doc.setTextColor(158, 44, 50);
-      } else {
-        doc.setTextColor(38, 56, 75);
-      }
-      doc.text(String(val), cellX + 3.5, rowTop + 9.2);
-    });
-  });
-
-  // Note currency clearly
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.2);
-  doc.setTextColor(113, 128, 150);
-  doc.text(
-    `All monetary amounts are expressed in Indian Rupees (INR). Showing ${rows.length} chronological ${
-      rows.length === 1 ? "record" : "records"
-    }.`,
-    marginX,
-    52.8
-  );
-
-  // --- Multi-Page Statement Table (repeats headers cleanly) ---
-  autoTable(doc, {
-    startY: 55.2,
-    margin: { left: marginX, right: marginX, top: 14, bottom: 16 },
-    showHead: "everyPage",
-    rowPageBreak: "avoid",
-    head: [[
-      "Sl. No.",
-      "Month & Year",
-      "ROI (%)",
-      "Opening Balance",
-      "EMI",
-      "Principal",
-      "Interest",
-      "Interest Due",
-      "Balance",
-      "Total O/S",
-      "Status",
-    ]],
-    body: rows.map((row, index) => [
-      index + 1,
-      formatExportMonthYear(row),
-      row.interestRate !== undefined ? Number(row.interestRate).toFixed(2) : Number(interestRate).toFixed(2),
-      fmtNum(row.openingBalance),
-      fmtNum(row.emi),
-      fmtNum(getRowPrincipal(row)),
-      fmtNum(row.interest),
-      fmtNum(row.interestDue),
-      fmtNum(getRowBalance(row)),
-      fmtNum(row.totalOS),
-      row.status,
-    ]),
-    styles: {
-      font: "helvetica",
-      fontSize: 7.7,
-      cellPadding: { top: 1.9, bottom: 1.9, left: 2.4, right: 2.4 },
-      textColor: [38, 56, 75],
-      lineColor: [230, 236, 242],
-      lineWidth: 0.2,
-      valign: "middle",
-    },
-    headStyles: {
-      fillColor: [234, 243, 252], // #EAF3FC
-      textColor: [38, 56, 75],
-      fontStyle: "bold",
-      fontSize: 7.3,
-      halign: "right",
-      lineColor: [216, 233, 248],
-      lineWidth: 0.3,
-    },
-    alternateRowStyles: {
-      fillColor: [252, 253, 255],
-    },
-    columnStyles: {
-      0: { halign: "center", cellWidth: 13 },
-      1: { halign: "left", cellWidth: 34, fontStyle: "bold" },
-      2: { halign: "right", cellWidth: 17 },
-      3: { halign: "right", cellWidth: 29 },
-      4: { halign: "right", cellWidth: 24 },
-      5: { halign: "right", cellWidth: 25 },
-      6: { halign: "right", cellWidth: 24 },
-      7: { halign: "right", cellWidth: 25 },
-      8: { halign: "right", cellWidth: 29 },
-      9: { halign: "right", cellWidth: 29, fontStyle: "bold" },
-      10: { halign: "center", cellWidth: 24 },
-    },
-    didParseCell(hookData) {
-      if (hookData.section === "head") {
-        if (hookData.column.index === 0 || hookData.column.index === 10) {
-          hookData.cell.styles.halign = "center";
-        } else if (hookData.column.index === 1) {
-          hookData.cell.styles.halign = "left";
-        }
-      }
-      if (hookData.section === "body") {
-        const rowObj = rows[hookData.row.index];
-        if (hookData.column.index === 2 && rowObj.rateChanged) {
-          hookData.cell.styles.textColor = [38, 56, 75];
-          hookData.cell.styles.fontStyle = "bold";
-        }
-        if (hookData.column.index === 7 && Number(rowObj.interestDue) > 0) {
-          hookData.cell.styles.textColor = [158, 44, 50];
-          hookData.cell.styles.fontStyle = "bold";
-        }
-        if (hookData.column.index === 9 && Number(rowObj.interestDue) > 0) {
-          hookData.cell.styles.textColor = [158, 44, 50];
-        }
-        if (hookData.column.index === 10) {
-          if (rowObj.status === "Overdue") {
-            hookData.cell.styles.textColor = [158, 44, 50];
-            hookData.cell.styles.fontStyle = "bold";
-          } else if (rowObj.status === "Pending") {
-            hookData.cell.styles.textColor = [148, 94, 14];
-            hookData.cell.styles.fontStyle = "bold";
-          } else if (rowObj.status === "No Payment" || rowObj.status === "Closed") {
-            hookData.cell.styles.textColor = [96, 112, 128];
-            hookData.cell.styles.fontStyle = "bold";
-          } else {
-            hookData.cell.styles.textColor = [28, 101, 66];
-            hookData.cell.styles.fontStyle = "bold";
-          }
-        }
-      }
-    },
-  });
-
-  // --- End-of-Report Financial Summary Block ---
-  const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY : 60;
-  const blockH = 29;
-  let sumY = finalY + 6;
-  if (sumY + blockH > pageHeight - 16) {
-    doc.addPage();
-    sumY = 16;
-  }
-
-  doc.setFillColor(248, 250, 252);
-  doc.roundedRect(marginX, sumY, contentWidth, blockH, 1.5, 1.5, "F");
-  doc.setDrawColor(216, 233, 248);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(marginX, sumY, contentWidth, blockH, 1.5, 1.5, "S");
-
-  // Accent bar along left edge
-  doc.setFillColor(143, 184, 218);
-  doc.rect(marginX, sumY, 1.4, blockH, "F");
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(38, 56, 75);
-  doc.text("FINANCIAL SUMMARY", marginX + 5, sumY + 5.8);
-
-  const finCards = [
-    ["Total principal repaid", `INR ${fmtNum(summary.totalPrincipal)}`],
-    ["Total interest", `INR ${fmtNum(summary.totalInterest)}`],
-    ["Total outstanding principal", `INR ${fmtNum(summary.closingBalance)}`],
-    ["Total interest due", `INR ${fmtNum(summary.closingInterestDue)}`],
-    ["Total O/S", `INR ${fmtNum(summary.closingTotalOS)}`],
-  ];
-
-  const finW = (contentWidth - 6) / finCards.length;
-  finCards.forEach(([label, val], idx) => {
-    const cx = marginX + 5 + idx * finW;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(6.9);
-    doc.setTextColor(113, 128, 150);
-    doc.text(label, cx, sumY + 11.4);
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(idx === 4 ? 10.2 : 9.2);
-    if ((idx === 3 || idx === 4) && summary.closingInterestDue > 0) {
-      doc.setTextColor(158, 44, 50);
-    } else {
-      doc.setTextColor(38, 56, 75);
-    }
-    doc.text(val, cx, sumY + 16.8);
-  });
-
-  doc.setDrawColor(230, 236, 242);
-  doc.line(marginX + 5, sumY + 20.2, pageWidth - marginX - 4, sumY + 20.2);
-
-  const statusLine = [
-    `Paid: ${summary.paidCount}`,
-    `Pending: ${summary.pendingCount}`,
-    `Overdue: ${summary.overdueCount}`,
-    `No Payment: ${summary.noPaymentCount}`,
-    ...(summary.closedCount > 0 ? [`Closed: ${summary.closedCount}`] : []),
-  ].join("    |    ");
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.4);
-  doc.setTextColor(74, 92, 111);
-  doc.text(`Payment Status Summary:   ${statusLine}`, marginX + 5, sumY + 25.2);
-
-  // --- Running Footer & Accurate Page Numbers Across EVERY Page ---
-  const totalPages = doc.internal.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    doc.setDrawColor(230, 236, 242);
-    doc.setLineWidth(0.25);
-    doc.line(marginX, pageHeight - 11.5, pageWidth - marginX, pageHeight - 11.5);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7.2);
-    doc.setTextColor(113, 128, 150);
-    doc.text(
-      `Loan Outstanding Statement  ·  Ref ${refId}  ·  All amounts in INR`,
-      marginX,
-      pageHeight - 7
-    );
-    doc.text(`Generated: ${generatedTimestamp}`, pageWidth / 2, pageHeight - 7, {
-      align: "center",
-    });
-    doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 7, {
-      align: "right",
-    });
-  }
-
-  doc.save(fileName);
-};

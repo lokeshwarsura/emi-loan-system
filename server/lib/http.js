@@ -164,18 +164,44 @@ export function validateOriginAndCors(req, res) {
 
 export async function readJsonBody(req) {
   // Vercel Node functions may pre-parse JSON into req.body
-  if (req.body !== undefined && req.body !== null) {
-    if (typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
-      return req.body;
+  const invalidBody = () => {
+    const err = new Error("Invalid JSON request body.");
+    err.statusCode = 400;
+    return err;
+  };
+  // Handlers read properties off the body, so only a JSON object is acceptable
+  const parseBody = (raw) => {
+    let value;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      throw invalidBody();
     }
-    if (typeof req.body === "string") {
-      if (Buffer.byteLength(req.body, "utf8") > MAX_BODY_BYTES) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw invalidBody();
+    return value;
+  };
+
+  // Vercel's req.body getter throws on malformed JSON
+  let preParsed;
+  try {
+    preParsed = req.body;
+  } catch {
+    throw invalidBody();
+  }
+
+  if (preParsed !== undefined && preParsed !== null) {
+    if (typeof preParsed === "object" && !Buffer.isBuffer(preParsed)) {
+      if (Array.isArray(preParsed)) throw invalidBody();
+      return preParsed;
+    }
+    if (typeof preParsed === "string") {
+      if (Buffer.byteLength(preParsed, "utf8") > MAX_BODY_BYTES) {
         const err = new Error("Request payload too large.");
         err.statusCode = 413;
         throw err;
       }
-      if (!req.body.trim()) return {};
-      return JSON.parse(req.body);
+      if (!preParsed.trim()) return {};
+      return parseBody(preParsed);
     }
   }
 
@@ -200,10 +226,8 @@ export async function readJsonBody(req) {
         return;
       }
       try {
-        resolve(JSON.parse(raw));
-      } catch {
-        const err = new Error("Invalid JSON request body.");
-        err.statusCode = 400;
+        resolve(parseBody(raw));
+      } catch (err) {
         reject(err);
       }
     });

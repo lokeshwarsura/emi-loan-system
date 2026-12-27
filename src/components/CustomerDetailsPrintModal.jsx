@@ -22,6 +22,7 @@ export default function CustomerDetailsPrintModal({
   activeView = "scheduler",
   onCancel,
   onConfirmPrint,
+  confirmLabel = "Print Statement",
 }) {
   // Always initialized fresh with the six default blank rows on every open;
   // never persisted to localStorage, sessionStorage, or loan records.
@@ -114,11 +115,11 @@ export default function CustomerDetailsPrintModal({
               id="customer-details-title"
               className="font-heading text-[16px] font-semibold text-ink leading-tight"
             >
-              Customer Details for Print
+              Customer Details
             </h2>
             <p className="text-xs text-ink-muted mt-1">
               Preparing <span className="font-medium text-ink-secondary">{statementName}</span>.
-              Only fields with both a title and value will appear on the printed statement.
+              Only fields with both a title and value will appear on the statement.
             </p>
           </div>
           <button
@@ -218,7 +219,7 @@ export default function CustomerDetailsPrintModal({
                 className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-royal hover:bg-royal-hover text-white text-xs font-semibold transition-colors shadow-sm"
               >
                 <PrinterIcon className="w-3.5 h-3.5" />
-                Print Statement
+                {confirmLabel}
               </button>
             </div>
           </div>

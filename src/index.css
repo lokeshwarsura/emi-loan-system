@@ -514,3 +514,23 @@
 .print-cell-text {
   display: none;
 }
+
+/* Keep the month visible while wide tables scroll sideways (screen only) */
+@media screen and (max-width: 1279px) {
+  .print-table .sticky-month {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    background-color: rgb(var(--color-surface));
+    box-shadow: 1px 0 0 rgb(var(--color-line));
+  }
+
+  .print-table thead .sticky-month {
+    z-index: 20;
+    background-color: rgb(var(--color-surface-alt));
+  }
+
+  .print-table .sticky-month-current {
+    background-color: rgb(var(--color-soft-blue));
+  }
+}

@@ -18,15 +18,24 @@ export default function ScheduleTable({
   policy,
   manualStatuses = {},
   onUpdateEMI,
+  onRestoreEMI,
   onStatusChange,
   onResetFilters,
   onGenerate,
 }) {
   const [compact, setCompact] = useState(false);
+  // EMI text is applied on Enter or on leaving the field, so half-typed
+  // amounts are never carried into later months
+  const [draft, setDraft] = useState(null); // { id, text }
 
   const statementSummary = useMemo(
     () => computeStatementSummary(filteredSchedule),
     [filteredSchedule]
+  );
+
+  const indexById = useMemo(
+    () => new Map(schedule.map((item, index) => [item.id, index])),
+    [schedule]
   );
 
   const cellPad = compact ? "px-4 py-2.5" : "px-4 py-3.5";
@@ -46,7 +55,7 @@ export default function ScheduleTable({
             </span>
           </h2>
           <p className="text-xs text-ink-muted mt-0.5">
-            Edit any EMI or payment status inline to recalculate subsequent balances automatically.
+            A new EMI applies to that month and all later months (press Enter). ₹0 marks only that month.
           </p>
         </div>
 
@@ -119,7 +128,7 @@ export default function ScheduleTable({
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-center whitespace-nowrap">
                     Sl. No
                   </th>
-                  <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-left whitespace-nowrap">
+                  <th className="sticky-month sticky top-0 z-10 bg-surface-alt px-4 py-3 text-left whitespace-nowrap">
                     Month
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-3 py-3 text-right whitespace-nowrap">
@@ -157,9 +166,7 @@ export default function ScheduleTable({
 
               <tbody className="divide-y divide-line">
                 {filteredSchedule.map((row, displayIndex) => {
-                  const actualIndex = schedule.findIndex(
-                    (item) => item.id === row.id
-                  );
+                  const actualIndex = indexById.get(row.id);
                   const isOverdue = row.status === "Overdue";
                   const isNoPayment = row.status === "No Payment";
                   const isPending = row.status === "Pending";
@@ -200,11 +207,16 @@ export default function ScheduleTable({
                         {String(displayIndex + 1).padStart(2, "0")}
                       </td>
 
-                      <td className={`${cellPad} whitespace-nowrap`}>
+                      <td className={`sticky-month ${cellPad} whitespace-nowrap`}>
                         <div className="flex items-center gap-2">
                           <span className="num text-[13px] font-medium text-ink">
                             {row.month}
                           </span>
+                          {row.extended && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-soft text-amber text-[10px] font-semibold">
+                              Extended
+                            </span>
+                          )}
                           {isModifiedEMI && (
                             <span
                               title={`Custom EMI (Scheduled: ${formatINR(baselineEMI)})`}
@@ -259,8 +271,8 @@ export default function ScheduleTable({
                           {isModifiedEMI && (
                             <button
                               type="button"
-                              onClick={() => onUpdateEMI(actualIndex, baselineEMI)}
-                              title={`Restore scheduled EMI (${formatINR(baselineEMI)})`}
+                              onClick={() => onRestoreEMI(actualIndex)}
+                              title={`Restore scheduled EMI (${formatINR(baselineEMI)}) from this month onwards`}
                               className="print-hidden opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-ink-muted hover:text-ink hover:bg-soft-blue transition-all"
                             >
                               <RotateCcwIcon className="w-3 h-3" />
@@ -273,8 +285,25 @@ export default function ScheduleTable({
                             <input
                               type="number"
                               aria-label={`EMI for ${row.month}`}
-                              value={row.emi}
-                              onChange={(e) => onUpdateEMI(actualIndex, e.target.value)}
+                              min="0"
+                              value={draft?.id === row.id ? draft.text : row.emi}
+                              onChange={(e) =>
+                                setDraft({ id: row.id, text: e.target.value })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") e.currentTarget.blur();
+                                else if (e.key === "Escape") setDraft(null);
+                              }}
+                              onBlur={() => {
+                                if (
+                                  draft?.id === row.id &&
+                                  draft.text !== "" &&
+                                  Number(draft.text) >= 0
+                                ) {
+                                  onUpdateEMI(actualIndex, draft.text);
+                                }
+                                setDraft(null);
+                              }}
                               className={`num no-spinner w-[90px] h-8 pl-4 pr-2 text-right text-[13px] font-medium rounded-md border transition-all focus:outline-none focus:ring-2 ${
                                 isModifiedEMI
                                   ? "border-sky-primary bg-soft-blue/60 text-ink focus:ring-sky-primary/25"
@@ -286,6 +315,11 @@ export default function ScheduleTable({
                             {formatINR(row.emi)}
                           </span>
                         </div>
+                        {row.excess > 0 && (
+                          <div className="num text-[10px] font-semibold text-amber mt-0.5">
+                            Refund {formatINR(row.excess)}
+                          </div>
+                        )}
                       </td>
 
                       <td className={`${cellPad} text-right whitespace-nowrap`}>
@@ -403,6 +437,11 @@ export default function ScheduleTable({
                   </td>
                   <td className="px-4 py-3.5 text-right num whitespace-nowrap">
                     {formatINR(statementSummary.totalEMI)}
+                    {statementSummary.totalRefund > 0 && (
+                      <div className="text-[10px] text-amber">
+                        Refund {formatINR(statementSummary.totalRefund)}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 text-right num whitespace-nowrap">
                     {formatINR(statementSummary.totalPrincipal)}

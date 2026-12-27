@@ -22,9 +22,7 @@ import {
   buildStatementReference,
   calculateEMI,
   computeStatementSummary,
-  exportScheduleCSV,
-  exportSchedulePDF,
-  exportScheduleXLSX,
+  extendSchedule,
   filterSchedule,
   formatRate,
   recalculateScheduleRows,
@@ -295,6 +293,8 @@ function LedgerWorkspace({
     );
   });
   const [schedule, setSchedule] = useState(initialData.schedule);
+  // Optional: add months past the tenure until the loan is cleared (off by default)
+  const [extendTenure, setExtendTenure] = useState(false);
   const [originalEMI, setOriginalEMI] = useState(initialData.emi);
 
   // VIEW SWITCHER ("outstanding" | "scheduler") — Outstanding Statement is default; preserves all state & edits
@@ -307,7 +307,8 @@ function LedgerWorkspace({
   const [outstandingEMIOverrides, setOutstandingEMIOverrides] = useState({});
 
   // PRINT CUSTOMER DETAILS DIALOG (ephemeral per printout; never persisted)
-  const [showPrintDialog, setShowPrintDialog] = useState(false);
+  // "print" | "pdf" | "csv" | "xlsx" | null — all ask for the same member details
+  const [printDialog, setPrintDialog] = useState(null);
   const [printCustomerDetails, setPrintCustomerDetails] = useState([]);
 
   // SECURITY SETTINGS DIALOG
@@ -339,7 +340,30 @@ function LedgerWorkspace({
   const [bulkEMI, setBulkEMI] = useState("");
 
   // GENERATE EMI SCHEDULE (defaults newly generated rows to Paid while preserving manual statuses)
+  const [formError, setFormError] = useState("");
+
+  const validateLoanInputs = () => {
+    const amount = Number(loanAmount);
+    const months = Number(tenure);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return "Enter a sanctioned amount greater than ₹0.";
+    }
+    if (!Number.isInteger(months) || months < 1 || months > 1200) {
+      return "Enter a tenure as a whole number of months (1 to 1200).";
+    }
+    if (!startMonth) return "Select an EMI start date.";
+    const startRate = Number(draftPolicy.resolveRate(startMonth, interestRate));
+    if (!Number.isFinite(startRate) || startRate <= 0) {
+      return "Enter an interest rate greater than 0%.";
+    }
+    return "";
+  };
+
   const generateSchedule = () => {
+    const problem = validateLoanInputs();
+    setFormError(problem);
+    if (problem) return;
+
     const { emi, schedule: data } = buildSchedule(
       loanAmount,
       interestRate,
@@ -377,6 +401,28 @@ function LedgerWorkspace({
       });
     }
 
+    if (extendTenure) {
+      finalSchedule = extendSchedule(finalSchedule, {
+        startMonth,
+        loanAmount,
+        interestRate,
+        fallbackEMI: emi,
+        statuses: manualStatuses,
+        autoPeriodicRate,
+        resolveRate: nextPolicy.resolveRate,
+      });
+    }
+
+    // Drop range filters that point at months the new schedule no longer has
+    const monthLabels = new Set(finalSchedule.map((row) => row.month));
+    if (
+      (fromMonth && !monthLabels.has(fromMonth)) ||
+      (toMonth && !monthLabels.has(toMonth))
+    ) {
+      setFromMonth("");
+      setToMonth("");
+    }
+
     setOriginalEMI(emi);
     setSchedule(finalSchedule);
     setActiveParams({
@@ -405,16 +451,65 @@ function LedgerWorkspace({
         resolveRate: activePolicy.resolveRate,
       }
     );
-    setSchedule(recalculated);
+    setSchedule(extendTenure ? extendActive(recalculated) : recalculated);
+  };
+
+  const extendActive = (rows) =>
+    extendSchedule(rows, {
+      startMonth: activeParams.startMonth,
+      loanAmount: activeParams.loanAmount,
+      interestRate: activeParams.interestRate,
+      fallbackEMI: originalEMI,
+      statuses: manualStatuses,
+      autoPeriodicRate: activeParams.autoPeriodicRate,
+      resolveRate: activePolicy.resolveRate,
+    });
+
+  // ENABLE / DISABLE TENURE EXTENSION (applies to the loaded schedule at once)
+  const toggleExtension = () => {
+    const next = !extendTenure;
+    setExtendTenure(next);
+    setSchedule(
+      next ? extendActive(schedule) : schedule.filter((row) => !row.extended)
+    );
+    // A range filter may point at an extension month that is about to vanish
+    if (!next) {
+      setFromMonth("");
+      setToMonth("");
+    }
+  };
+
+  // A new EMI also applies to every later month of the schedule. Months already
+  // recorded at ₹0 stay missed, and entering ₹0 affects only the edited month.
+  const followingEMI = (row, i, index, emiValue) =>
+    i > index && emiValue > 0 && row.emi !== 0
+      ? { ...row, emi: emiValue, emiSet: true }
+      : row;
+
+  // RESTORE SCHEDULED EMI from the chosen month onwards
+  const restoreEMI = (index) => {
+    recalculateSchedule(
+      schedule.map((row, i) => {
+        if (i < index || (i > index && row.emi === 0)) return row;
+        const next = { ...row, emi: row.scheduledEMI ?? originalEMI, emiSet: false };
+        if (i === index && next.status === "Overdue") next.status = "Paid";
+        return next;
+      })
+    );
+    const target = schedule[index];
+    if (target?.status === "Overdue" && target.emiDate) {
+      setManualStatuses((prev) => ({ ...prev, [target.emiDate.slice(0, 7)]: "Paid" }));
+    }
   };
 
   // UPDATE EMI
   const updateEMI = (index, value) => {
     const targetRow = schedule[index];
+    const emiValue = Number(value);
+    if (emiValue === targetRow?.emi) return;
     const updated = schedule.map((row, idx) => {
-      if (idx !== index) return row;
-      const emiValue = Number(value);
-      const next = { ...row, emi: emiValue };
+      if (idx !== index) return followingEMI(row, idx, index, emiValue);
+      const next = { ...row, emi: emiValue, emiSet: true };
       if (emiValue === 0) {
         next.status = "Overdue";
       } else if (next.status === "Overdue") {
@@ -425,10 +520,10 @@ function LedgerWorkspace({
     recalculateSchedule(updated);
     if (targetRow?.emiDate) {
       const ym = targetRow.emiDate.slice(0, 7);
-      const emiValue = Number(value);
       setManualStatuses((prev) => {
         if (emiValue === 0) return { ...prev, [ym]: "Overdue" };
-        if (prev[ym] === "Overdue" || prev[ym] === "No Payment") {
+        // Mirrors the row update above, which only clears "Overdue"
+        if (targetRow.status === "Overdue") {
           return { ...prev, [ym]: "Paid" };
         }
         return prev;
@@ -469,22 +564,14 @@ function LedgerWorkspace({
       (row) => row.emiDate && row.emiDate.slice(0, 7) === ym
     );
     if (idx !== -1) {
+      if (emiValue === schedule[idx].emi) return;
       const updated = schedule.map((row, i) => {
-        if (i !== idx) return row;
+        if (i !== idx) return followingEMI(row, i, idx, emiValue);
         return emiValue === 0
-          ? { ...row, emi: 0, status: "No Payment" }
-          : { ...row, emi: emiValue };
+          ? { ...row, emi: 0, status: "No Payment", emiSet: true }
+          : { ...row, emi: emiValue, emiSet: true };
       });
-      const recalculated = recalculateScheduleRows(
-        updated,
-        activeParams.loanAmount,
-        activeParams.interestRate,
-        {
-          autoPeriodicRate: activeParams.autoPeriodicRate,
-          resolveRate: activePolicy.resolveRate,
-        }
-      );
-      setSchedule(recalculated);
+      recalculateSchedule(updated);
       if (emiValue === 0) {
         setManualStatuses((prev) => ({ ...prev, [ym]: "No Payment" }));
       }
@@ -543,16 +630,30 @@ function LedgerWorkspace({
 
   // APPLY BULK EMI IN FILTERED RANGE
   const applyBulkEMI = () => {
-    if (!bulkEMI || isNaN(bulkEMI)) return;
+    if (!bulkEMI || isNaN(bulkEMI) || Number(bulkEMI) < 0) return;
 
     const revisedEMIValue = Number(bulkEMI);
     const filteredIds = new Set(filteredSchedule.map((r) => r.id));
+    const count = filteredIds.size;
+    const scope =
+      count === schedule.length
+        ? `ALL ${count} months`
+        : `${count} filtered ${count === 1 ? "month" : "months"}`;
+    const note = revisedEMIValue === 0 ? " They will be marked Overdue." : "";
+    if (
+      !window.confirm(
+        `Set the EMI to ₹${revisedEMIValue} for ${scope}?${note} This cannot be undone.`
+      )
+    ) {
+      return;
+    }
 
     const updated = schedule.map((row) => {
       if (filteredIds.has(row.id)) {
         const updatedRow = {
           ...row,
           emi: revisedEMIValue,
+          emiSet: true,
         };
         if (revisedEMIValue === 0) {
           updatedRow.status = "Overdue";
@@ -572,7 +673,7 @@ function LedgerWorkspace({
           const ym = row.emiDate.slice(0, 7);
           if (revisedEMIValue === 0) {
             next[ym] = "Overdue";
-          } else if (next[ym] === "Overdue" || next[ym] === "No Payment") {
+          } else if (row.status === "Overdue") {
             next[ym] = "Paid";
           }
         }
@@ -607,40 +708,6 @@ function LedgerWorkspace({
     [schedule, activeParams, activePolicy, outstandingEMIOverrides]
   );
 
-  // ACTIVE PERIODIC RATE SUMMARY (display-only)
-  const rateSummary = useMemo(() => {
-    if (activePolicy.isPenal) {
-      return {
-        label: formatRate(activePolicy.fixedRate),
-        sub: "Penal Flat Override",
-      };
-    }
-    if (activePolicy.isFixedByPolicy) {
-      return {
-        label: formatRate(activePolicy.fixedRate),
-        sub: activePolicy.badgeLabel,
-      };
-    }
-    if (!activeParams.autoPeriodicRate || filteredSchedule.length === 0) {
-      return { label: null, sub: null };
-    }
-    const rates = filteredSchedule
-      .map((r) => Number(r.interestRate))
-      .filter((n) => Number.isFinite(n));
-    if (rates.length === 0) return { label: null, sub: null };
-    const unique = [...new Set(rates)];
-    if (unique.length === 1) {
-      return {
-        label: formatRate(unique[0]),
-        sub: activePolicy.badgeLabel,
-      };
-    }
-    return {
-      label: `${formatRate(Math.min(...unique))}–${formatRate(Math.max(...unique))}`,
-      sub: `${activePolicy.badgeLabel} · ${unique.length} rates`,
-    };
-  }, [activeParams.autoPeriodicRate, activePolicy, filteredSchedule]);
-
   // LIVE PREVIEW EMI (read-only indicator inside LoanForm)
   const previewRate = draftPolicy.resolveRate(startMonth, interestRate);
   const previewEMI = calculateEMI(
@@ -664,6 +731,40 @@ function LedgerWorkspace({
   // VIEW-AWARE EXPORT METADATA (single source of truth over active engine output)
   const activeExportRows =
     activeView === "outstanding" ? outstandingHistory.rows : filteredSchedule;
+
+  // ACTIVE PERIODIC RATE SUMMARY (display-only)
+  const rateSummary = useMemo(() => {
+    if (activePolicy.isPenal) {
+      return {
+        label: formatRate(activePolicy.fixedRate),
+        sub: "Penal Flat Override",
+      };
+    }
+    if (activePolicy.isFixedByPolicy) {
+      return {
+        label: formatRate(activePolicy.fixedRate),
+        sub: activePolicy.badgeLabel,
+      };
+    }
+    if (!activeParams.autoPeriodicRate || activeExportRows.length === 0) {
+      return { label: null, sub: null };
+    }
+    const rates = activeExportRows
+      .map((r) => Number(r.interestRate))
+      .filter((n) => Number.isFinite(n));
+    if (rates.length === 0) return { label: null, sub: null };
+    const unique = [...new Set(rates)];
+    if (unique.length === 1) {
+      return {
+        label: formatRate(unique[0]),
+        sub: activePolicy.badgeLabel,
+      };
+    }
+    return {
+      label: `${formatRate(Math.min(...unique))}–${formatRate(Math.max(...unique))}`,
+      sub: `${activePolicy.badgeLabel} · ${unique.length} rates`,
+    };
+  }, [activeParams.autoPeriodicRate, activePolicy, activeExportRows]);
 
   const activeStatementSummary = useMemo(
     () => computeStatementSummary(activeExportRows),
@@ -725,11 +826,16 @@ function LedgerWorkspace({
   });
   const handlePrint = () => {
     if (!canExport) return;
-    setShowPrintDialog(true);
+    setPrintDialog("print");
   };
   const handleConfirmPrint = (details) => {
+    if (printDialog !== "print") {
+      setPrintDialog(null);
+      downloadStatement(printDialog, details);
+      return;
+    }
     setPrintCustomerDetails(details);
-    setShowPrintDialog(false);
+    setPrintDialog(null);
     // Allow React to commit Customer Information & unmount dialog before print snapshot
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
@@ -737,23 +843,54 @@ function LedgerWorkspace({
       });
     });
   };
-  const handleExportCSV = () => {
-    if (!canExport) return;
-    exportScheduleCSV(activeExportRows, buildExportMeta());
+  const openExportDialog = (format) => {
+    if (canExport) setPrintDialog(format);
   };
-  const handleExportXLSX = () => {
-    if (!canExport) return;
-    exportScheduleXLSX(activeExportRows, buildExportMeta());
+  const handleExportCSV = () => openExportDialog("csv");
+  const handleExportXLSX = () => openExportDialog("xlsx");
+  const handleExportPDF = () => openExportDialog("pdf");
+
+  // Same figures the printed Revised EMI block shows (null when disabled)
+  const buildRevisedEmi = () => {
+    if (!revisedEmiEnabled) return null;
+    const count = /^\d+$/.test(revisedInstalments.trim()) ? Number(revisedInstalments) : 0;
+    let emi = null;
+    if (Number.isSafeInteger(count) && count > 0 && applicableRoiRate > 0 && activeClosingTotalOS >= 0) {
+      const value =
+        activeClosingTotalOS === 0
+          ? 0
+          : calculateEMI(activeClosingTotalOS, applicableRoiRate, count);
+      if (Number.isFinite(value)) emi = value;
+    }
+    return {
+      instalments: count > 0 ? String(count) : "",
+      emi,
+      effectiveMonth: revisedEffectiveMonth,
+      paidOn: revisedPaidOn,
+      roiNote: rateSummary.label?.includes("–") ? applicableRoiLabel : "",
+    };
   };
-  const handleExportPDF = () => {
-    if (!canExport) return;
-    exportSchedulePDF({
-      filteredSchedule: activeExportRows,
+
+  // Export code (and the PDF fonts) are loaded only when first needed
+  const downloadStatement = async (format, details) => {
+    const options = {
       ...buildExportMeta(),
       autoPeriodicRate: activeParams.autoPeriodicRate,
-      classificationLabel: activePolicy.classificationLabel,
-      policyBadgeLabel: activePolicy.badgeLabel,
-    });
+      customerDetails: details,
+      revisedEmi: buildRevisedEmi(),
+    };
+    try {
+      if (format === "pdf") {
+        const { exportSchedulePDF } = await import("./utils/exportPDF");
+        await exportSchedulePDF({ filteredSchedule: activeExportRows, ...options });
+        return;
+      }
+      const data = await import("./utils/exportData");
+      const run = format === "csv" ? data.exportScheduleCSV : data.exportScheduleXLSX;
+      run(activeExportRows, options);
+    } catch {
+      window.alert("The file could not be created. Reload the page and try again.");
+    }
   };
 
   return (
@@ -804,6 +941,9 @@ function LedgerWorkspace({
               onGenerate={generateSchedule}
               isDirty={isDirty}
               previewEMI={previewEMI}
+              error={formError}
+              extendTenure={extendTenure}
+              onToggleExtension={toggleExtension}
             />
           </div>
           <div className="min-w-0 rounded-xl bg-surface border border-line overflow-hidden flex flex-col">
@@ -823,8 +963,8 @@ function LedgerWorkspace({
           rateSummaryLabel={rateSummary.label}
           rateSummarySub={rateSummary.sub}
           policy={activePolicy}
-          applicationDateEnabled={applicationDateEnabled}
-          applicationDate={applicationDateEnabled ? applicationDate : ""}
+          applicationDateEnabled={activeParams.applicationDateEnabled}
+          applicationDate={effectiveActiveAppDate}
           tenure={activeParams.tenure}
           startMonth={activeParams.startMonth}
           originalEMI={originalEMI}
@@ -917,6 +1057,7 @@ function LedgerWorkspace({
               manualStatuses={manualStatuses}
               statementRef={statementRef}
               onUpdateEMI={updateEMI}
+              onRestoreEMI={restoreEMI}
               onStatusChange={handleStatusChange}
               onResetFilters={resetAllFilters}
               onGenerate={generateSchedule}
@@ -965,10 +1106,15 @@ function LedgerWorkspace({
         </div>
       </footer>
 
-      {showPrintDialog && (
+      {printDialog && (
         <CustomerDetailsPrintModal
           activeView={activeView}
-          onCancel={() => setShowPrintDialog(false)}
+          confirmLabel={
+            printDialog === "print"
+              ? "Print Statement"
+              : `Download ${printDialog === "xlsx" ? "Excel" : printDialog.toUpperCase()}`
+          }
+          onCancel={() => setPrintDialog(null)}
           onConfirmPrint={handleConfirmPrint}
         />
       )}

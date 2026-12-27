@@ -168,7 +168,7 @@ export default function OutstandingHistory({
           </h2>
           <p className="text-xs text-ink-muted mt-1">
             {startLabel
-              ? `Month-wise outstanding tracking from EMI start date (${startLabel}) through ${currentLabel}`
+              ? `Month-wise outstanding tracking from EMI start date (${startLabel}) through ${rows.length > 0 ? rows[rows.length - 1].monthLabel : currentLabel}`
               : `Tracked automatically from EMI start date through ${currentLabel}`}
           </p>
         </div>
@@ -491,7 +491,7 @@ export default function OutstandingHistory({
                   <th className="sticky top-0 z-10 bg-surface-alt px-3 py-3 text-center whitespace-nowrap w-14">
                     S. No.
                   </th>
-                  <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-left whitespace-nowrap">
+                  <th className="sticky-month sticky top-0 z-10 bg-surface-alt px-4 py-3 text-left whitespace-nowrap">
                     Month &amp; year
                   </th>
                   <th className="sticky top-0 z-10 bg-surface-alt px-4 py-3 text-right whitespace-nowrap">
@@ -570,11 +570,20 @@ export default function OutstandingHistory({
                         {rowIndex + 1}
                       </td>
 
-                      <td className="px-4 py-3.5 whitespace-nowrap">
+                      <td
+                        className={`sticky-month px-4 py-3.5 whitespace-nowrap ${
+                          row.isCurrentMonth ? "sticky-month-current" : ""
+                        }`}
+                      >
                         <div className="flex items-center gap-2.5">
                           <span className="num text-[13px] font-medium text-ink">
                             {row.monthLabel}
                           </span>
+                          {row.extended && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-soft text-amber text-[10px] font-semibold">
+                              Extended
+                            </span>
+                          )}
                           {row.isCurrentMonth && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-powder-blue text-ink text-[10px] font-semibold">
                               Current
@@ -718,6 +727,11 @@ export default function OutstandingHistory({
                         <span className="print-cell-text num text-[13px] text-ink">
                           {row.source === "closed" ? "—" : formatINR(row.emi)}
                         </span>
+                        {row.excess > 0 && (
+                          <div className="num text-[10px] font-semibold text-amber mt-0.5">
+                            Refund {formatINR(row.excess)}
+                          </div>
+                        )}
                       </td>
 
                       <td className="px-4 py-3.5 text-right num text-[13px] font-medium whitespace-nowrap">
@@ -844,6 +858,11 @@ export default function OutstandingHistory({
                   </td>
                   <td className="px-4 py-3.5 text-right num whitespace-nowrap">
                     {formatINR(statementSummary.totalEMI)}
+                    {statementSummary.totalRefund > 0 && (
+                      <div className="text-[10px] text-amber">
+                        Refund {formatINR(statementSummary.totalRefund)}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 text-right num whitespace-nowrap">
                     {formatINR(statementSummary.totalPrincipal)}
@@ -880,9 +899,9 @@ export default function OutstandingHistory({
           </div>
 
           <div className="print-hidden px-6 py-4 border-t border-line bg-surface-subtle text-xs text-ink-muted leading-relaxed">
-            Starts strictly from the EMI start date through {currentLabel} using the same underlying amortization schedule.{" "}
+            Starts strictly from the EMI start date through {rows[rows.length - 1].monthLabel} using the same underlying amortization schedule.{" "}
             <span className="font-medium text-ink">Total O/S = Balance + Interest due.</span>{" "}
-            Click any EMI amount or edit status inline — changes stay synchronized across both views without overwriting payment statuses.
+            Click any EMI amount to change it for that month and all later months (₹0 marks only that month), or edit status inline — changes stay synchronized across both views without overwriting payment statuses.
           </div>
         </>
       )}
