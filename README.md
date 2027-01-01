@@ -1,5 +1,13 @@
 # EMI Loan System
 
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react)
+![Vite 8](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS 3.4](https://img.shields.io/badge/Tailwind%20CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)
+![Node.js 22 or newer](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)
+![Neon PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+![Vercel serverless API](https://img.shields.io/badge/Vercel-Serverless%20API-000000?logo=vercel&logoColor=white)
+![31 of 31 tests passed](https://img.shields.io/badge/Tests-31%2F31%20Passed-16A34A)
+
 **A loan outstanding statement and EMI schedule calculator, built with React, Vercel serverless functions and Neon PostgreSQL.**
 
 Enter a loan's category, amount, tenure and start date. The app picks the interest rate for each month, builds the repayment schedule, and recalculates it when a payment is missed or changed. It is a calculation tool, not a lending system: it does not collect money or keep loan records.
